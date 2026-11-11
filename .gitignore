@@ -8,6 +8,7 @@ Thumbs.db
 # Local data & secrets — never commit
 /data/
 /data-real/
+/.lab-push/
 .env
 .env.*
 !.env.example

@@ -100,6 +100,7 @@ It builds the hub, waits until it's healthy, and starts the Vite dev server (whi
 |---|---|
 | `bun run dev:fresh` | Wipes `./data` first: a brand-new instance, no owner yet |
 | `bun run dev:real` | No Demo Home: the hub runs on your own integrations, with its data in `./data-real` (git-ignored, apart from the demo's `./data`). Add `--fresh` to wipe it. A hub already running on :3696 is reused in whatever mode it started in, so stop it to switch |
+| `bun run lab:push [hub\|node]` | Builds this checkout for linux and runs it on the lab hub in place of its release. With no argument it pushes both, the hub (with the SPA built in) and the node; `hub` or `node` pushes one: the binaries go to `<dir>/bin` there and `compose.dev.yaml` runs them in the released images. It copies `/data` first when migrations changed, and checks `/api/version` before it says done. `--off` goes back to the pinned images. Host and folder from `CHADASH_LAB_SSH` and `CHADASH_LAB_DIR` (default `pvedocker`, `/opt/chadash`); see the script's header |
 | `bun run dev --now` | Runs the demo on the real clock in UTC, with the script at its own hours, instead of from 14:05 shown as your local time |
 | `bun run dev --check` | Checks prerequisites and ports, starts nothing |
 
