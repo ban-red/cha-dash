@@ -154,18 +154,24 @@ func (d *SDK) Projects(ctx context.Context) ([]Project, error) {
 	}
 	out := make([]Project, 0, len(list))
 	for _, l := range list {
-		p := Project{Name: l.Name, Status: l.Status}
-		for f := range strings.SplitSeq(l.ConfigFiles, ",") {
-			if f = strings.TrimSpace(f); f != "" {
-				p.ConfigFiles = append(p.ConfigFiles, f)
-			}
-		}
+		p := Project{Name: l.Name, Status: l.Status, ConfigFiles: splitFiles(l.ConfigFiles)}
 		if cs, err := svc.Ps(ctx, l.Name, api.PsOptions{All: true}); err == nil && len(cs) > 0 {
 			p.WorkingDir = cs[0].Labels[api.WorkingDirLabel]
 		}
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+// splitFiles reads Compose's comma-separated config_files label.
+func splitFiles(label string) []string {
+	var out []string
+	for f := range strings.SplitSeq(label, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // Containers implements Docker.
@@ -183,7 +189,9 @@ func (d *SDK) Containers(ctx context.Context, project string) ([]Container, erro
 		ct := Container{
 			ID: c.ID, Name: c.Name, Service: c.Service, Image: c.Image,
 			State: string(c.State), Health: string(c.Health), ExitCode: c.ExitCode,
-			ConfigHash: c.Labels[api.ConfigHashLabel],
+			ConfigHash:  c.Labels[api.ConfigHashLabel],
+			ConfigFiles: splitFiles(c.Labels[api.ConfigFilesLabel]),
+			Created:     time.Unix(c.Created, 0),
 		}
 		info, err := d.cli.Client().ContainerInspect(ctx, c.ID, client.ContainerInspectOptions{})
 		if err != nil {

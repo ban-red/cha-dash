@@ -509,11 +509,10 @@ func (m *Module) list(ctx context.Context, _ stackproto.ListRequest, _ emitter) 
 	out := stackproto.ListResponse{Root: m.root, Stacks: []stackproto.Summary{}}
 	files := m.projectFiles(ctx)
 	for _, s := range refs {
-		sum, err := m.summary(ctx, s)
+		sum, err := m.summary(ctx, s, files[s.name])
 		if err != nil {
 			return out, err
 		}
-		sum.UpFrom = m.upFrom(s, files[s.name])
 		out.Stacks = append(out.Stacks, sum)
 	}
 	return out, nil
@@ -533,31 +532,64 @@ func (m *Module) projectFiles(ctx context.Context) map[string][]string {
 
 // upFrom is the file a managed stack's containers were last brought up
 // from (Compose's config_files label), when it isn't the stack's own: some
-// other tool deployed it. A file the stack was moved from doesn't count,
-// since nothing recreates the containers on a move.
-func (m *Module) upFrom(s stackRef, files []string) string {
+// other tool deployed it. The labels a stack had before it moved into the
+// root don't count while the containers that carry them were created
+// before the move: a move restarts nothing, and a deploy with nothing to
+// change keeps them, labels and all. One another tool created after the
+// move counts. cs are the project's containers; files, its labels' union.
+func (m *Module) upFrom(s stackRef, files []string, cs []Container) string {
+	movedAt, movedFrom, moved := m.lastMove(s)
 	for _, f := range files {
 		if f == "" || f == s.path() {
 			continue
 		}
-		if hist, err := m.repo.history(s.name, s.tracked, 50); err == nil {
-			moved := false
-			for _, c := range hist {
-				if trailer(c.Message, trailerMovedFrom) == f {
-					moved = true
-					break
-				}
-			}
-			if moved {
-				continue
-			}
+		if moved && keptSinceMove(cs, f, movedFrom, movedAt) {
+			continue
 		}
 		return f
 	}
 	return ""
 }
 
-func (m *Module) summary(ctx context.Context, s stackRef) (stackproto.Summary, error) {
+// moveHistory is how far back upFrom looks for the move: a stack deployed
+// this often since without recreating a container is unusual.
+const moveHistory = 200
+
+// lastMove is when the stack last moved into the root, and from where.
+func (m *Module) lastMove(s stackRef) (time.Time, string, bool) {
+	hist, err := m.repo.history(s.name, s.tracked, moveHistory)
+	if err != nil {
+		return time.Time{}, "", false
+	}
+	for _, c := range hist {
+		if from := trailer(c.Message, trailerMovedFrom); from != "" {
+			return c.Committer.When, from, true
+		}
+	}
+	return time.Time{}, "", false
+}
+
+// keptSinceMove says whether every container labelled with file f was
+// created before the move at, to the second (commit times are whole
+// seconds). When no container says which files it came from, it falls back
+// to f being the file the stack moved from.
+func keptSinceMove(cs []Container, f, movedFrom string, at time.Time) bool {
+	carriers := 0
+	for _, c := range cs {
+		if !slices.Contains(c.ConfigFiles, f) {
+			continue
+		}
+		carriers++
+		if c.Created.IsZero() || c.Created.Truncate(time.Second).After(at) {
+			return false
+		}
+	}
+	return carriers > 0 || f == movedFrom
+}
+
+// summary is a stack's state. For a managed stack, files are its project's
+// compose files as Docker's labels name them, for UpFrom.
+func (m *Module) summary(ctx context.Context, s stackRef, files []string) (stackproto.Summary, error) {
 	sum := stackproto.Summary{Name: s.name, Location: s.location, Path: s.dir, File: s.file}
 	cs, ok := m.containers(ctx, s.name)
 	sum.Status, sum.Services, sum.Running = status(cs)
@@ -582,6 +614,9 @@ func (m *Module) summary(ctx context.Context, s stackRef) (stackproto.Summary, e
 		}
 	}
 	sum.Protected = m.protectedReason(s.name, []string{committed}, cs) != ""
+	if s.managed {
+		sum.UpFrom = m.upFrom(s, files, cs)
+	}
 	return sum, nil
 }
 
@@ -748,13 +783,16 @@ func (m *Module) get(ctx context.Context, req stackproto.GetRequest, _ emitter) 
 		}
 	}
 	out := stackproto.Stack{Managed: s.managed, Meta: map[string]any{}, Containers: []stackproto.Service{}, History: []stackproto.Commit{}}
-	sum, err := m.summary(ctx, s)
+	var files []string
+	if s.managed {
+		files = m.projectFiles(ctx)[s.name]
+	}
+	sum, err := m.summary(ctx, s, files)
 	if err != nil {
 		return out, err
 	}
 	out.Summary = sum
 	if s.managed {
-		out.UpFrom = m.upFrom(s, m.projectFiles(ctx)[s.name])
 		out.Content, _, err = m.repo.file(nil, s.tracked)
 		if err != nil {
 			return out, err

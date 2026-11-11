@@ -31,7 +31,7 @@ describe('cutover check', () => {
         c('bare', undefined, ''),
       ],
       node({
-        stacks: [{ name: 'media', status: 'partial', path: '/opt/stacks/media', file: 'compose.yaml', drift: true, head: { short: 'abc1234' }, also_managed_by: [{ manager: 'Dockhand' }] }],
+        stacks: [{ name: 'media', status: 'partial', path: '/opt/stacks/media', file: 'compose.yaml', drift: true, head: { short: 'abc1234' }, also_managed_by: [{ manager: 'Dockhand' }], up_from: '/app/data/stacks/media/docker-compose.yml' }],
         detected: [{ name: 'loose', reason: null }],
       }),
     );
@@ -53,6 +53,15 @@ describe('cutover check', () => {
     ]);
     expect(check([c('media-web-1', 'media', '/opt/stacks/media/compose.yaml', 'Exited (0)', 'exited')], node())[1]).toEqual({ ok: false, what: 'media-web-1 is exited' });
     expect(check([], undefined)).toEqual([{ ok: false, what: 'the hub has no such node' }]);
+  });
+
+  test('passes a moved stack nothing has recreated, by the node’s word, and fails one it says another tool wrote'.replace('’', "'"), () => {
+    const moved = { name: 'apps', status: 'running', path: '/opt/stacks/apps', file: 'compose.yaml', drift: false, head: { short: 'abc1234' } };
+    const f = check([c('apps-web-1', 'apps', '-')], node({ stacks: [moved] }));
+    expect(f.filter((x) => !x.ok)).toEqual([]);
+    expect(f[0].what).toBe("apps keeps the labels it had before it moved in (-); nothing has recreated it since");
+    const again = check([c('apps-web-1', 'apps', '-')], node({ stacks: [{ ...moved, up_from: '-' }] }));
+    expect(again.filter((x) => !x.ok).map((x) => x.what)).toEqual(["apps was last brought up from -, not Cha Dash's /opt/stacks/apps/compose.yaml: another tool is its writer"]);
   });
 
   test("passes Cha Dash's own stack, which only self-update changes, but not when it's unhealthy", () => {

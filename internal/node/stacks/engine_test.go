@@ -5,6 +5,7 @@ package stacks
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,6 +90,17 @@ func TestEngineDeployAndRollBack(t *testing.T) {
 	}
 	if got := running(t, e, stack)["web"]; got != reg.Ref("app", "1") {
 		t.Fatalf("v1 runs %q", got)
+	}
+	// Each container says which file it came from and when, for upFrom.
+	ctx, cancel := e.Ctx()
+	cs, err := n.m.docker.Containers(ctx, stack)
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(n.root, stack, "compose.yaml")
+	if len(cs) != 1 || !slices.Equal(cs[0].ConfigFiles, []string{want}) || time.Since(cs[0].Created) > 5*time.Minute || time.Until(cs[0].Created) > time.Minute {
+		t.Fatalf("containers %+v, want one from %s, created just now", cs, want)
 	}
 	if res := n.deploy(stack, appFile(reg.Ref("app", "1")), nil); res.Outcome != stackproto.OutcomeUnchanged {
 		t.Errorf("the same file again: %s", res.Outcome)

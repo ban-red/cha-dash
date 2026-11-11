@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **A moved stack isn't another tool's after a deploy with nothing to change.** A stack another tool started from standard input, as Dockhand does, kept that tool's labels after Move and after a deploy that recreated nothing, so its page, the Inbox and `cutover:check` said another tool also managed it. Now the old labels count only while its containers were created before the move. If the old tool recreates them after the move, from standard input or from its old file, the warning comes back; before, a redeploy from the old file went unnoticed. Update the node to get this.
 - **`bun run cutover:check` passes Cha Dash's own stack.** It counted the hub's own compose project as one Cha Dash doesn't manage, so a host that had finished its cutover still failed. Its containers' health is still checked.
 - First run: the import step is styled again. Its sections, source switch and buttons had lost their spacing outside Settings.
 - Button rows use the same spacing everywhere.

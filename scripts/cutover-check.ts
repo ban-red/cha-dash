@@ -10,7 +10,9 @@
 //
 // Not checked here: each stack's plan saying "No changes" needs an admin
 // session (POST …/validate). Drift (the file on disk against its commit)
-// and the compose labels stand in for it.
+// and the compose labels stand in for it. Labels that aren't Cha Dash's
+// fail only when the node says another tool wrote them (up_from): after a
+// move, containers nothing has recreated keep the old tool's labels.
 
 export interface DockerContainer {
   Names: string[];
@@ -27,6 +29,8 @@ export interface HubStack {
   drift: boolean;
   head: { short: string } | null;
   also_managed_by?: { manager: string }[];
+  /** The other file the node says last brought it up; absent when Cha Dash's is. */
+  up_from?: string;
 }
 
 export interface HubNode {
@@ -89,10 +93,15 @@ export function check(containers: DockerContainer[], node: HubNode | undefined):
     }
     const want = `${s.path}/${s.file}`;
     const files = new Set(cs.map((c) => c.Labels[CONFIG] ?? ''));
-    if (files.size !== 1 || !files.has(want)) {
-      say(false, `${p} was last brought up from ${[...files].join(', ') || 'an unknown file'}, not Cha Dash's ${want}: another tool is its writer`);
-    } else {
+    const labels = [...files].join(', ') || 'an unknown file';
+    if (files.size === 1 && files.has(want)) {
       say(true, `${p} was last brought up from ${want}`);
+    } else if (s.up_from) {
+      say(false, `${p} was last brought up from ${s.up_from}, not Cha Dash's ${want}: another tool is its writer`);
+    } else {
+      // The node excuses labels from before a move while the containers
+      // that carry them predate it: nothing has recreated them since.
+      say(true, `${p} keeps the labels it had before it moved in (${labels}); nothing has recreated it since`);
     }
     if (!s.head) say(false, `${p} has no commit yet`);
     if (s.drift) say(false, `${p}'s file was edited outside Cha Dash since its last commit`);

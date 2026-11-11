@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"dash.cha.sh/internal/stackproto"
 )
@@ -191,6 +192,46 @@ func TestMoveFromStdin(t *testing.T) {
 	n.docker.SetConfigFiles("twice", "-")
 	if d := detectedNamed(t, n, "twice"); d.Moveable || d.Adoptable || !strings.Contains(d.Reason, "on stdin") || !strings.Contains(d.Reason, dir2) {
 		t.Fatalf("two files: %+v", d)
+	}
+}
+
+// A stack another tool started from standard input keeps that tool's
+// labels after Move, and after a deploy with nothing to change: neither
+// recreates a container. Its containers predate the move, so nobody else is
+// its writer, until another tool recreates them.
+func TestUpFromAfterMoveFromStdin(t *testing.T) {
+	n := newTestNode(t)
+	_, file := otherTool(t, n, "syslog", movedApp)
+	n.docker.SetConfigFiles("syslog", "-")
+	n.must("stack.move", stackproto.MoveRequest{Stack: "syslog", FromPath: file, By: "sam", Via: "web"}, nil)
+	if s := n.summaryOf("syslog"); s.UpFrom != "" {
+		t.Fatalf("right after the move: up from %q", s.UpFrom)
+	}
+	moved, err := os.ReadFile(filepath.Join(n.root, "syslog", "compose.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := n.docker.Running("syslog")
+	n.deploy("syslog", string(moved), nil)
+	if !maps.Equal(n.docker.Running("syslog"), before) {
+		t.Fatal("the deploy should have had nothing to change")
+	}
+	var got stackproto.Stack
+	n.must("stack.get", stackproto.GetRequest{Stack: "syslog"}, &got)
+	if got.UpFrom != "" || n.summaryOf("syslog").UpFrom != "" {
+		t.Fatalf("after a deploy with no changes: get %q, list %q", got.UpFrom, n.summaryOf("syslog").UpFrom)
+	}
+
+	// The old tool deploys it again, from stdin or from its old file: that's
+	// a second writer, whatever the labels say.
+	later := n.m.now().Add(time.Hour)
+	n.docker.RedeployFrom("syslog", later, "-")
+	if s := n.summaryOf("syslog"); s.UpFrom != "-" {
+		t.Fatalf("redeployed from stdin after the move: up from %q", s.UpFrom)
+	}
+	n.docker.RedeployFrom("syslog", later, file)
+	if s := n.summaryOf("syslog"); s.UpFrom != file {
+		t.Fatalf("redeployed from the old file after the move: up from %q", s.UpFrom)
 	}
 }
 

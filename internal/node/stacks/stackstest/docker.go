@@ -54,18 +54,20 @@ type Docker struct {
 	// LoginNeeded lists registries ("ghcr.io") that want a login this node
 	// hasn't got: Ask, Pull and the dry run say so.
 	LoginNeeded []string
-	remote      map[string]string // tag (normalised) → the registry's digest reference
-	local       map[string]string // tag (normalised) → the engine's, after a pull
-	digests     map[string]string // container ID → the digest reference it runs
-	pushes      int
-	behave      map[string]string // digest reference → "unhealthy" or "exits" (Push)
-	asked       []string
-	ups         int
-	vols        map[string][]string // project → its named volumes, kept by Down
-	stopped     map[string]string   // container ID → its health when Stop stopped it
-	calls       []string
-	envs        []map[string]map[string]string
-	next        int
+	// Now is the clock containers are created by; time.Now when nil.
+	Now     func() time.Time
+	remote  map[string]string // tag (normalised) → the registry's digest reference
+	local   map[string]string // tag (normalised) → the engine's, after a pull
+	digests map[string]string // container ID → the digest reference it runs
+	pushes  int
+	behave  map[string]string // digest reference → "unhealthy" or "exits" (Push)
+	asked   []string
+	ups     int
+	vols    map[string][]string // project → its named volumes, kept by Down
+	stopped map[string]string   // container ID → its health when Stop stopped it
+	calls   []string
+	envs    []map[string]map[string]string
+	next    int
 }
 
 type project struct {
@@ -95,9 +97,33 @@ func (f *Docker) Projects(context.Context) ([]dockerapi.Project, error) {
 	var out []dockerapi.Project
 	for _, name := range sortedKeys(f.projects) {
 		p := f.projects[name]
-		out = append(out, dockerapi.Project{Name: name, Status: "running", ConfigFiles: p.files, WorkingDir: p.workdir})
+		out = append(out, dockerapi.Project{Name: name, Status: "running", ConfigFiles: p.labelFiles(), WorkingDir: p.workdir})
 	}
 	return out, nil
+}
+
+// labelFiles is the union of its containers' config_files labels, as
+// Compose's list reports it, or the project's files without containers.
+func (p *project) labelFiles() []string {
+	var out []string
+	for _, c := range p.containers {
+		for _, f := range c.ConfigFiles {
+			if !slices.Contains(out, f) {
+				out = append(out, f)
+			}
+		}
+	}
+	if out == nil {
+		return p.files
+	}
+	return out
+}
+
+func (f *Docker) now() time.Time {
+	if f.Now != nil {
+		return f.Now()
+	}
+	return time.Now()
 }
 
 // Containers implements dockerapi.Docker.
@@ -263,7 +289,8 @@ func (f *Docker) Up(_ context.Context, p *types.Project, _ time.Duration, progre
 			return fmt.Errorf("service %s lacks the compose project label", name)
 		}
 		f.next++
-		c := &dockerapi.Container{ID: fmt.Sprintf("c%d", f.next), Name: p.Name + "-" + name + "-1", Service: name, Image: svc.Image, State: "running", ConfigHash: h}
+		c := &dockerapi.Container{ID: fmt.Sprintf("c%d", f.next), Name: p.Name + "-" + name + "-1", Service: name, Image: svc.Image, State: "running", ConfigHash: h,
+			ConfigFiles: slices.Clone(p.ComposeFiles), Created: f.now()}
 		if want != "" {
 			if f.digests == nil {
 				f.digests = map[string]string{}
@@ -594,12 +621,28 @@ func (f *Docker) LastEnv() map[string]map[string]string {
 }
 
 // SetConfigFiles changes the compose files Docker says started a project,
-// such as "-" for one started from stdin.
+// such as "-" for one started from stdin, on it and on its containers.
 func (f *Docker) SetConfigFiles(name string, files ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if p := f.projects[name]; p != nil {
 		p.files = files
+		for _, c := range p.containers {
+			c.ConfigFiles = slices.Clone(files)
+		}
+	}
+}
+
+// RedeployFrom is another tool recreating a project's containers at from
+// its own files: the labels change and so does each container's age.
+func (f *Docker) RedeployFrom(name string, at time.Time, files ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if p := f.projects[name]; p != nil {
+		p.files = files
+		for _, c := range p.containers {
+			c.ConfigFiles, c.Created = slices.Clone(files), at
+		}
 	}
 }
 
@@ -631,6 +674,9 @@ func (f *Docker) SetFiles(name string, files []string) {
 	defer f.mu.Unlock()
 	if p := f.projects[name]; p != nil {
 		p.files = files
+		for _, c := range p.containers {
+			c.ConfigFiles = slices.Clone(files)
+		}
 	}
 }
 

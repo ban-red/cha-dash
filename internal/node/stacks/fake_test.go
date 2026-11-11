@@ -61,6 +61,9 @@ func newTestNode(t *testing.T, opts ...func(*Options)) *testNode {
 			return nil
 		},
 	}
+	// Containers are created by the node's clock, as on a host where both
+	// read the same one.
+	n.docker.Now = o.Now
 	for _, f := range opts {
 		f(&o)
 	}

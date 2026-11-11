@@ -110,6 +110,11 @@ type Container struct {
 	ExitCode     int
 	RestartCount int
 	ConfigHash   string // com.docker.compose.config-hash
+	// ConfigFiles are the compose files it was created from, as its
+	// com.docker.compose.project.config_files label names them ("-" for
+	// standard input).
+	ConfigFiles []string
+	Created     time.Time
 }
 
 // Event is one Compose progress event: "web  Recreated".
