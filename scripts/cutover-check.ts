@@ -34,7 +34,8 @@ export interface HubNode {
   name: string;
   online: boolean;
   stacks: HubStack[];
-  detected: { name: string; reason?: string | null }[];
+  /** Projects the node sees but doesn't manage; protected is Cha Dash's own, which self-update changes. */
+  detected: { name: string; reason?: string | null; protected?: boolean }[];
 }
 
 export interface Finding {
@@ -65,7 +66,21 @@ export function check(containers: DockerContainer[], node: HubNode | undefined):
   }
   if (!node.online) say(false, `the node ${node.name} isn't connected to the hub`);
   const managed = new Map(node.stacks.map((s) => [s.name, s]));
-  for (const d of node.detected) say(false, `${d.name} runs but Cha Dash doesn't manage it${d.reason ? ` (${d.reason})` : ''}`);
+  const unhealthy = (cs: DockerContainer[]) => {
+    for (const c of cs) {
+      const name = (c.Names[0] ?? '').replace(/^\//, '');
+      const sick = /\((unhealthy|health: starting)\)/.test(c.Status);
+      if (c.State !== 'running' || sick) say(false, `${name} is ${c.State === 'running' ? c.Status : c.State}`);
+    }
+  };
+  for (const d of node.detected) {
+    if (d.protected) {
+      say(true, `${d.name} is Cha Dash's own stack, changed by self-update`);
+      unhealthy(projects.get(d.name) ?? []);
+      continue;
+    }
+    say(false, `${d.name} runs but Cha Dash doesn't manage it${d.reason ? ` (${d.reason})` : ''}`);
+  }
   for (const [p, cs] of [...projects].sort(([a], [b]) => a.localeCompare(b))) {
     const s = managed.get(p);
     if (!s) {
@@ -82,11 +97,7 @@ export function check(containers: DockerContainer[], node: HubNode | undefined):
     if (!s.head) say(false, `${p} has no commit yet`);
     if (s.drift) say(false, `${p}'s file was edited outside Cha Dash since its last commit`);
     for (const m of s.also_managed_by ?? []) say(false, `${m.manager} also lists a stack named ${p}`);
-    for (const c of cs) {
-      const name = (c.Names[0] ?? '').replace(/^\//, '');
-      const unhealthy = /\((unhealthy|health: starting)\)/.test(c.Status);
-      if (c.State !== 'running' || unhealthy) say(false, `${name} is ${c.State === 'running' ? c.Status : c.State}`);
-    }
+    unhealthy(cs);
   }
   for (const s of node.stacks) if (!projects.has(s.name)) say(false, `${s.name} is managed but has no containers (status ${s.status})`);
   return out;

@@ -55,6 +55,14 @@ describe('cutover check', () => {
     expect(check([], undefined)).toEqual([{ ok: false, what: 'the hub has no such node' }]);
   });
 
+  test("passes Cha Dash's own stack, which only self-update changes, but not when it's unhealthy", () => {
+    const self = { name: 'chadash', reason: "This is Cha Dash's own stack.", protected: true };
+    const ok = check([c('chadash-chadash-1', 'chadash', '/srv/chadash/compose.yaml')], node({ stacks: [], detected: [self] }));
+    expect(ok).toEqual([{ ok: true, what: "chadash is Cha Dash's own stack, changed by self-update" }]);
+    const sick = check([c('chadash-chadash-1', 'chadash', '/srv/chadash/compose.yaml', 'Up 1 minute (unhealthy)')], node({ stacks: [], detected: [self] }));
+    expect(sick.filter((x) => !x.ok).map((x) => x.what)).toEqual(['chadash-chadash-1 is Up 1 minute (unhealthy)']);
+  });
+
   test('reads a tcp:// endpoint as http', () => {
     expect(dockerBase('tcp://10.0.11.20:2375/')).toBe('http://10.0.11.20:2375');
     expect(dockerBase('https://docker.lab.example')).toBe('https://docker.lab.example');
