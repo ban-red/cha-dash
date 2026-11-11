@@ -16,6 +16,7 @@
  *   bun run dev              reuse ./data, so your owner account and layouts survive
  *   bun run dev --fresh      wipe the data directory first: a brand-new instance, back at first-run setup
  *   bun run dev --real       no demo: a real home, from ./data-real (add --fresh to wipe that one)
+ *                           (local node pairing on, for bun run lab:mirror)
  *   bun run dev --now        run the demo on the real clock in UTC, not from 14:05 shown as local time
  *   bun run dev --check      check prerequisites and ports, start nothing
  *
@@ -23,7 +24,7 @@
  * If a hub already answers on :3696, it's reused and only the dev server starts,
  * in whatever mode it was started in: stop it to switch between demo and --real.
  */
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 const ROOT = dirname(import.meta.dir);
@@ -148,6 +149,12 @@ if (!reuseHub) {
     CHADASH_LOG_FORMAT: process.env.CHADASH_LOG_FORMAT ?? 'text',
   };
   if (args.has('--now')) env.CHADASH_DEMO_AT = 'now';
+  // --real turns local node pairing on, so a chadash-node on this machine
+  // (bun run lab:mirror node) pairs from the same file.
+  if (REAL && !env.CHADASH_NODE_PAIRING_FILE) {
+    mkdirSync(join(DATA, 'pairing'), { recursive: true, mode: 0o700 });
+    env.CHADASH_NODE_PAIRING_FILE = join(DATA, 'pairing', 'token');
+  }
 
   say(REAL ? `Starting the hub at ${HUB}, no demo, data in ./${relative(ROOT, DATA) || DATA}` : `Starting the hub on the Demo Home at ${HUB}`);
   const hub = Bun.spawn([BIN, 'serve', ...(REAL ? [] : ['--demo'])], { cwd: ROOT, env, stdout: 'pipe', stderr: 'pipe' });

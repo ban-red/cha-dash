@@ -21,6 +21,7 @@
     "test:engine": "bun scripts/test-engine.ts",
     "live:verify": "bun scripts/live-verify.ts",
     "lab:push": "bun scripts/lab-push.ts",
+    "lab:mirror": "bun scripts/lab-mirror.ts",
     "cutover:check": "bun scripts/cutover-check.ts",
     "typecheck": "bun run --filter '*' typecheck",
     "typecheck:next": "bun run --filter @chadash/typecheck typecheck:next",
