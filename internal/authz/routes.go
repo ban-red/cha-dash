@@ -255,6 +255,7 @@ var Routes = []Route{
 	{Pattern: "GET /api/demo", Access: SignedIn, Token: ScopeGraphRead},
 	{Pattern: "GET /api/boards/{id}/discovery", Access: Viewer, Token: ScopeGraphRead},
 	{Pattern: "PUT /api/boards/{id}/layout", Access: Admin},
+	{Pattern: "POST /api/boards/{id}/home", Access: Admin},
 	{Pattern: "POST /api/boards/{id}/discovery/dismiss", Access: Admin},
 	{Pattern: "POST /api/boards/{id}/discovery/restore", Access: Admin},
 

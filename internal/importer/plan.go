@@ -66,6 +66,10 @@ type Board struct {
 	// Settings are board-level preferences carried over from the source,
 	// such as {"locale": {"first_day_of_week": "sunday"}}.
 	Settings map[string]any `json:"settings,omitempty"`
+	// FillsHome: the hub's only board is its untouched Home, so this layout
+	// replaces Home's starter widgets instead of making a second board
+	// (boards.UnusedDefault). ID, Name and Slug are Home's.
+	FillsHome bool `json:"fills_home,omitempty"`
 }
 
 // Origin says where in the source something came from.

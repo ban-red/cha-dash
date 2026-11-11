@@ -251,3 +251,62 @@ func TestHistoryIsPruned(t *testing.T) {
 		t.Fatalf("latest: %+v %v", l, err)
 	}
 }
+
+func TestMakeHome(t *testing.T) {
+	srv, st := newServer(t)
+	ctx := t.Context()
+	call(t, srv, "GET", "/api/boards", "") // creates Home
+	for i, id := range []string{"b_two", "b_three"} {
+		if _, err := st.Writer().ExecContext(ctx, `INSERT INTO boards (id, slug, title, position, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0)`,
+			id, id, id, i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func(r response) []string {
+		var out []string
+		for _, b := range r.body["boards"].([]any) {
+			out = append(out, b.(map[string]any)["name"].(string))
+		}
+		return out
+	}
+
+	r := call(t, srv, "POST", "/api/boards/b_three/home", "")
+	if r.status != http.StatusOK || strings.Join(names(r), ",") != "b_three,Home,b_two" {
+		t.Fatalf("make home: %d %s", r.status, r.raw)
+	}
+	// The list, and so the front page, agrees; and doing it again changes nothing.
+	if got := strings.Join(names(call(t, srv, "GET", "/api/boards", "")), ","); got != "b_three,Home,b_two" {
+		t.Fatalf("list = %s", got)
+	}
+	if got := strings.Join(names(call(t, srv, "POST", "/api/boards/b_three/home", "")), ","); got != "b_three,Home,b_two" {
+		t.Fatalf("again = %s", got)
+	}
+	if r := call(t, srv, "POST", "/api/boards/b_nope/home", ""); r.status != http.StatusNotFound {
+		t.Fatalf("unknown board: %d", r.status)
+	}
+}
+
+func TestUnusedDefault(t *testing.T) {
+	s, st := newService(t)
+	ctx := t.Context()
+	if _, ok, err := UnusedDefault(ctx, st.Reader()); ok || err != nil {
+		t.Fatalf("no boards: %v %v", ok, err)
+	}
+	all, _ := s.List(ctx) // Home, never saved
+	if d, ok, err := UnusedDefault(ctx, st.Reader()); !ok || err != nil || d.ID != all[0].ID {
+		t.Fatalf("fresh Home: %+v %v %v", d, ok, err)
+	}
+	doc := json.RawMessage(`{"version":1,"columns":12,"sections":[]}`)
+	if _, err := s.SaveLayout(ctx, all[0].ID, 0, 1, doc, json.RawMessage(`{}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := UnusedDefault(ctx, st.Reader()); !ok {
+		t.Fatal("starter layout without tiles should still count as unused")
+	}
+	if _, err := s.SaveLayout(ctx, all[0].ID, 1, 1, doc, json.RawMessage(`{"clock":{"name":"Mine"}}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := UnusedDefault(ctx, st.Reader()); ok {
+		t.Fatal("a Home with tile configuration is in use")
+	}
+}

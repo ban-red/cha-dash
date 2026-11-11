@@ -28,6 +28,8 @@ const MaxLayoutBytes = 1 << 20
 //	PUT  /api/boards/{id}/layout             {"revision","format_version","layout","tiles"?} → 200 {"revision"};
 //	                                         409 {"error":{…},"revision"} if revision isn't the latest.
 //	                                         Without tiles (or with null), the latest revision's carry over
+//	POST /api/boards/{id}/home               {"boards":[…]} in the new order: the board moves to the
+//	                                         front, where the front page opens; the others keep their order
 //	GET  /api/boards/{id}/discovery          {"dismissed":["<resource id>",…]}
 //	POST /api/boards/{id}/discovery/dismiss  {"resources":["<resource id>",…]} → 200 {"dismissed":[…]}
 //	POST /api/boards/{id}/discovery/restore  {"resources":["<resource id>",…]} → 200 {"dismissed":[…]}
@@ -36,6 +38,7 @@ func (s *Service) Register(mux *http.ServeMux, wrap func(http.Handler) http.Hand
 	mux.Handle("GET /api/boards", wrap(http.HandlerFunc(h.list)))
 	mux.Handle("GET /api/boards/{id}/layout", wrap(http.HandlerFunc(h.getLayout)))
 	mux.Handle("PUT /api/boards/{id}/layout", wrap(http.HandlerFunc(h.putLayout)))
+	mux.Handle("POST /api/boards/{id}/home", wrap(http.HandlerFunc(h.makeHome)))
 	mux.Handle("GET /api/boards/{id}/discovery", wrap(http.HandlerFunc(h.getDiscovery)))
 	mux.Handle("POST /api/boards/{id}/discovery/dismiss", wrap(http.HandlerFunc(h.dismiss)))
 	mux.Handle("POST /api/boards/{id}/discovery/restore", wrap(http.HandlerFunc(h.restore)))
@@ -58,6 +61,19 @@ func (h handlers) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string][]Board{"boards": boards})
+}
+
+func (h handlers) makeHome(w http.ResponseWriter, r *http.Request) {
+	boards, err := h.s.MakeHome(r.Context(), r.PathValue("id"))
+	switch {
+	case errors.Is(err, ErrNotFound):
+		notFound(w)
+	case err != nil:
+		h.internal(w, "making a board home failed", err)
+	default:
+		h.s.Audit.Change(r, "boards.home", "board:"+r.PathValue("id"), nil, authz.T1, nil)
+		httpx.WriteJSON(w, http.StatusOK, map[string][]Board{"boards": boards})
+	}
 }
 
 // layoutBody is the layout endpoint's request and response body.

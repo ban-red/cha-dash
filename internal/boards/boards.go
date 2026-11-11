@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"dash.cha.sh/internal/authz"
@@ -101,6 +102,35 @@ func (s *Service) List(ctx context.Context) ([]Board, error) {
 		return err
 	})
 	return boards, err
+}
+
+// MakeHome moves board id to the front of the list, where the front page
+// opens, and keeps the others in their order. It returns the new order.
+func (s *Service) MakeHome(ctx context.Context, id string) ([]Board, error) {
+	var out []Board
+	err := s.st.WriteTx(ctx, func(tx *sql.Tx) error {
+		all, err := list(ctx, tx)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(all, func(b Board) bool { return b.ID == id })
+		if i < 0 {
+			return ErrNotFound
+		}
+		out = append([]Board{all[i]}, slices.Delete(slices.Clone(all), i, i+1)...)
+		now := s.now()
+		for pos, b := range out {
+			if _, err := tx.ExecContext(ctx, `UPDATE boards SET position = ?, updated_at = ? WHERE id = ? AND position != ?`,
+				pos, now, b.ID, pos); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 type querier interface {

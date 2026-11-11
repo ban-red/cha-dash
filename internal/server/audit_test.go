@@ -203,6 +203,10 @@ func TestAuditedRoutesRecord(t *testing.T) {
 	expect("POST /api/boards/{id}/discovery/dismiss")
 	call("POST", "/api/boards/"+board+"/discovery/restore", map[string]any{"resources": []string{"docker:i_x/container/a"}}, 200)
 	expect("POST /api/boards/{id}/discovery/restore")
+	call("POST", "/api/boards/"+board+"/home", nil, 200)
+	if ev := expect("POST /api/boards/{id}/home"); ev.Target != "board:"+board {
+		t.Errorf("make home target = %s", ev.Target)
+	}
 
 	// Integrations: names, field names and the URL's host, never a value.
 	const target = "http://lab-check.example:8080/health?key=FAKE-query-value"

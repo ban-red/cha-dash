@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * The Briefing's button row: Inbox, search, Edit layout and Settings.
+ * The Briefing's button row: the board switcher, Inbox, search, Edit layout and Settings.
  * It sticks to the top right of the page once you scroll past it. The slot
  * keeps the row's place in the flow, so nothing jumps when it lets go.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import BoardMenu from './BoardMenu.vue';
 import SettingsMenu from './SettingsMenu.vue';
 import { groupInbox } from '../model/inbox';
 import { useDiscoveryIfAny } from '../stores/discovery';
@@ -62,6 +63,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="slot" class="brief-tools-slot" :style="stuck ? { width: `${box.w}px`, height: `${box.h}px` } : undefined">
     <div :class="['brief-tools', { stuck }]" :style="stuck ? { right: `${box.right}px` } : undefined">
+      <BoardMenu />
       <button v-if="ui.can.value.inbox" type="button" class="pill" aria-haspopup="dialog" :aria-label="`Inbox: ${inboxCount} need you`" @click="ui.openInbox()">
         Inbox <span :class="['badge', { zero: !inboxCount }]">{{ inboxCount }}</span>
       </button>

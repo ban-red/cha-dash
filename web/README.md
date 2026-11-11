@@ -70,7 +70,7 @@ src/
     SectionHeader.vue label · meta · rule, meta live from the graph
   components/         Briefing, NeedsAttention, HubBanner, InboxSheet, ResourceSheet (lazy), IncidentItem, DiscoveryItem, LeadsItem,
                       SuggestionItem, ApprovalItem (lazy), CommandPalette (lazy), ConfirmDialog (hold), TypeConfirmDialog and
-                      StepUpDialog (lazy), TaskLogDialog (lazy), NoteDialog (lazy), LogView (lazy; live logs over lib/logstream.ts), ClampText, GlyphTip, HoldToConfirm, SettingsMenu, TaskPresence, Toasts, Tile, TileCog, PulseStrip, PeekBanner
+                      StepUpDialog (lazy), TaskLogDialog (lazy), NoteDialog (lazy), LogView (lazy; live logs over lib/logstream.ts), BoardMenu (the board switcher: every board, Home marked, Make Home for admins), ClampText, GlyphTip, HoldToConfirm, SettingsMenu, TaskPresence, Toasts, Tile, TileCog, PulseStrip, PeekBanner
   atlas/              the Atlas (lazy; see "The Atlas"): AtlasLens, AtlasCanvas, AtlasList, atlas.css;
                       the layout is model/atlas.ts
   widgets/            one component per widget type (see "Widgets"), registry.ts, WidgetHost.vue;

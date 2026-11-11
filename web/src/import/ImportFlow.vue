@@ -390,7 +390,7 @@ onBeforeUnmount(() => timer && clearTimeout(timer));
 
     <section v-else-if="r && n" class="st-section imp-review" aria-labelledby="imp-review-h">
       <header>
-        <h3 id="imp-review-h">Review: {{ info.name }} → {{ choices.target === 'none' ? 'connections only' : choices.target === 'new' ? `a new board “${r.boardName}”` : 'an existing board' }}</h3>
+        <h3 id="imp-review-h">Review: {{ info.name }} → {{ choices.target === 'none' ? 'connections only' : choices.target === 'new' ? (r.fillsHome ? `your empty board “${r.boardName}”` : `a new board “${r.boardName}”`) : 'an existing board' }}</h3>
       </header>
       <div v-if="changed" class="st-note warn" role="alert">
         <Glyph kind="attn" /><span>Something changed since the preview. This is the plan as it is now; check it and apply again.</span>
@@ -406,7 +406,10 @@ onBeforeUnmount(() => timer && clearTimeout(timer));
 
       <fieldset class="imp-target">
         <legend>Where tiles go</legend>
-        <label><input v-model="choices.target" type="radio" value="new" /> A new board “{{ r.boardName }}”</label>
+        <label><input v-model="choices.target" type="radio" value="new" />
+          <template v-if="r.fillsHome">Your empty board “{{ r.boardName }}”, replacing its starter widgets</template>
+          <template v-else>A new board “{{ r.boardName }}”</template>
+        </label>
         <label v-if="board.state.boards.length">
           <input type="radio" :checked="choices.target.startsWith('board:')" @change="targetBoard = targetBoard || board.state.boards[0]!.id" /> Into board
           <select v-model="targetBoard" aria-label="Board" @focus="targetBoard = targetBoard || board.state.boards[0]!.id">

@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -218,6 +219,86 @@ func TestTargetNoneAndOntoABoard(t *testing.T) {
 	if err := svc.DiffWith(ctx, res, secrets, Choices{Target: "board:b_nope"}); !errors.Is(err, ErrInvalidChoices) {
 		t.Fatalf("unknown board: %v", err)
 	}
+}
+
+func TestNewBoardFillsAnUnusedHome(t *testing.T) {
+	ctx := t.Context()
+	// Home as the web first saves it: starter widgets, no tile configuration.
+	const starter = `{"version":1,"columns":12,"sections":[{"id":"activity","span":4,"items":[{"id":"incidents","type":"incidents","size":"large","supportedSizes":["large"],"x":0,"y":0}]}]}`
+	home := func(t *testing.T, tiles string) (*Service, *sql.DB) {
+		t.Helper()
+		svc, st, _ := newService(t)
+		if _, err := st.Writer().ExecContext(ctx, `INSERT INTO boards (id, slug, title, position, created_at, updated_at) VALUES ('b_home', 'home', 'Home', 0, 0, 0)`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.Writer().ExecContext(ctx, `INSERT INTO layouts (board_id, revision, format_version, document, tiles, created_at) VALUES ('b_home', 1, 1, ?, ?, 0)`, starter, tiles); err != nil {
+			t.Fatal(err)
+		}
+		return svc, st.Reader()
+	}
+	count := func(db *sql.DB) (n int) {
+		_ = db.QueryRowContext(ctx, `SELECT count(*) FROM boards`).Scan(&n)
+		return n
+	}
+
+	t.Run("untouched Home is filled", func(t *testing.T) {
+		svc, db := home(t, `{}`)
+		res, secrets := richPlan()
+		if err := svc.DiffWith(ctx, res, secrets, Choices{}); err != nil {
+			t.Fatal(err)
+		}
+		if b := res.Plan.Board; !b.FillsHome || b.ID != "b_home" || b.Name != "Home" {
+			t.Fatalf("preview board = %+v", b)
+		}
+		res, secrets = richPlan()
+		applied, err := svc.ApplyWith(ctx, res, secrets, Choices{Target: TargetNew}, Meta{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if applied.BoardID != "b_home" || count(db) != 1 {
+			t.Fatalf("board %s, %d boards", applied.BoardID, count(db))
+		}
+		var doc, tiles, title string
+		_ = db.QueryRowContext(ctx, `SELECT l.document, l.tiles, b.title FROM layouts l JOIN boards b ON b.id = l.board_id WHERE l.board_id = 'b_home' ORDER BY l.revision DESC LIMIT 1`).Scan(&doc, &tiles, &title)
+		if strings.Contains(doc, `"incidents"`) || !strings.Contains(doc, "service@sonarr") || !strings.Contains(tiles, `"Sonarr"`) || title != "Home" {
+			t.Fatalf("title %q, document %s, tiles %s", title, doc, tiles)
+		}
+		// Home now has tiles: the next import makes a board of its own.
+		res, secrets = richPlan()
+		res.Plan.Board.ID = "b_second"
+		if err := svc.DiffWith(ctx, res, secrets, Choices{}); err != nil {
+			t.Fatal(err)
+		}
+		if res.Plan.Board.FillsHome || res.Plan.Board.ID != "b_second" {
+			t.Fatalf("second import board = %+v", res.Plan.Board)
+		}
+	})
+
+	t.Run("a configured Home is kept", func(t *testing.T) {
+		svc, db := home(t, `{"incidents":{"name":"Mine"}}`)
+		res, secrets := richPlan()
+		applied, err := svc.ApplyWith(ctx, res, secrets, Choices{}, Meta{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if applied.BoardID == "b_home" || res.Plan.Board.FillsHome || count(db) != 2 {
+			t.Fatalf("board %s, %d boards", applied.BoardID, count(db))
+		}
+	})
+
+	t.Run("not with another board", func(t *testing.T) {
+		svc, db := home(t, `{}`)
+		if _, err := svc.st.Writer().ExecContext(ctx, `INSERT INTO boards (id, slug, title, position, created_at, updated_at) VALUES ('b_two', 'two', 'Two', 1, 0, 0)`); err != nil {
+			t.Fatal(err)
+		}
+		res, secrets := richPlan()
+		if _, err := svc.ApplyWith(ctx, res, secrets, Choices{}, Meta{}); err != nil {
+			t.Fatal(err)
+		}
+		if res.Plan.Board.FillsHome || count(db) != 3 {
+			t.Fatalf("filled %v, %d boards", res.Plan.Board.FillsHome, count(db))
+		}
+	})
 }
 
 func TestApplyRefusesAChangedPlan(t *testing.T) {

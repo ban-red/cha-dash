@@ -22,6 +22,7 @@ var Audited = map[string]string{
 	"DELETE /api/auth/passkeys/{id}":                   "auth.passkey.delete",
 	"POST /api/auth/step-up":                           "auth.step-up",
 	"PUT /api/boards/{id}/layout":                      "boards.layout.save",
+	"POST /api/boards/{id}/home":                       "boards.home",
 	"POST /api/boards/{id}/discovery/dismiss":          "boards.discovery.dismiss",
 	"POST /api/boards/{id}/discovery/restore":          "boards.discovery.restore",
 	"POST /api/actions/plan":                           "(the action's ID)",

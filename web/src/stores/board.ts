@@ -256,7 +256,16 @@ export function createBoardStore(opts: BoardOptions) {
     return { id: state.boardId, name: state.name, revision: state.revision, layout: stored, tiles: tiles.value };
   }
 
-  return { state, board, tiles, load, save, restore, seed, snapshot };
+  /**
+   * Make a board the home board: the hub moves it to the front of the list,
+   * where `/` opens (`POST /api/boards/{id}/home`). Admins only.
+   */
+  async function makeHome(id: string): Promise<void> {
+    const res = await api<{ boards?: BoardRef[] }>(`/api/boards/${encodeURIComponent(id)}/home`, { method: 'POST' });
+    if (res?.boards) state.boards = res.boards;
+  }
+
+  return { state, board, tiles, load, save, restore, seed, snapshot, makeHome };
 }
 
 export type BoardStore = ReturnType<typeof createBoardStore>;

@@ -70,6 +70,27 @@ func ReadAll(ctx context.Context, q Querier) ([]Detail, error) {
 	return out, rows.Err()
 }
 
+// UnusedDefault returns the default "Home" board when it is the hub's only
+// board and nothing on it was ever configured: it was never saved, or its
+// latest revision has no tile configuration (the starter widgets need none).
+// An import aimed at a new board fills this one instead, so the front page
+// doesn't open on an empty Home with the imported board second.
+func UnusedDefault(ctx context.Context, q Querier) (Detail, bool, error) {
+	all, err := ReadAll(ctx, q)
+	if err != nil || len(all) != 1 {
+		return Detail{}, false, err
+	}
+	d := all[0]
+	if d.Slug != defaultSlug {
+		return Detail{}, false, nil
+	}
+	// Damaged tiles count as in use: not ours to replace.
+	if t, err := ParseTiles(d.Layout.Tiles); err == nil && len(t) == 0 {
+		return d, true, nil
+	}
+	return Detail{}, false, nil
+}
+
 // CreateTx inserts a board row (no layout) in the caller's write transaction.
 func CreateTx(ctx context.Context, tx *sql.Tx, d Detail) error {
 	now := store.NowMillis()

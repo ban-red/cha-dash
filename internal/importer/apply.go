@@ -252,8 +252,19 @@ func (s *Service) choose(ctx context.Context, q querier, res *Result, secrets Se
 		if err := s.onto(ctx, q, p, id); err != nil {
 			return err
 		}
-	} else if err := p.Board.Layout.Pack(); err != nil {
-		return err
+	} else {
+		if err := p.Board.Layout.Pack(); err != nil {
+			return err
+		}
+		// A hub with only its untouched Home: fill that instead of adding a
+		// second board the front page wouldn't open on.
+		home, ok, err := boards.UnusedDefault(ctx, q)
+		if err != nil {
+			return err
+		}
+		if ok && p.Board.ID != "" {
+			p.Board.ID, p.Board.Name, p.Board.Slug, p.Board.FillsHome = home.ID, home.Name, home.Slug, true
+		}
 	}
 	if c.Target != TargetNone && len(p.Tiles) == 0 && len(c.Skip) > 0 {
 		noBoard(p) // every tile left out: no empty board

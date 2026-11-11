@@ -82,6 +82,18 @@ describe('Settings → Bring in → Import', () => {
     await flushPromises();
   }
 
+  it('says when a new board fills the hub’s empty Home instead', async () => {
+    const board = { ...(golden.plan['board'] as Record<string, unknown>), id: 'b_home', name: 'Home', fills_home: true };
+    const filling = { ...golden, plan: { ...golden.plan, board } };
+    expect(reviewOf(golden).fillsHome).toBe(false);
+    expect(reviewOf(filling).fillsHome).toBe(true);
+    const { w } = mountFlow({ 'POST /api/import/homepage?dry_run=1': { status: 200, body: filling } });
+    await previewPasted(w);
+    expect(w.find('#imp-review-h').text()).toContain('your empty board “Home”');
+    expect(w.find('.imp-target').text()).toContain('Your empty board “Home”, replacing its starter widgets');
+    expect(w.find('.imp-target').text()).not.toContain('A new board');
+  });
+
   it('needs services.yaml before a preview', async () => {
     const { w, f } = mountFlow();
     await w.findAll('button').find((b) => b.text() === 'Preview import')!.trigger('click');

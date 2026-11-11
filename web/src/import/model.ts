@@ -122,6 +122,8 @@ export interface TileRow {
 export interface Review {
   source: string;
   boardName: string;
+  /** The hub's only board is its untouched Home: "a new board" fills that instead (plan.board.fills_home). */
+  fillsHome: boolean;
   connections: ConnectionRow[];
   tiles: TileRow[];
   /** The rest, read-only, from the shared preview model. */
@@ -179,7 +181,7 @@ export function reviewOf(res: unknown): Review {
     return row;
   });
   const preview = previewOf(res);
-  return { source: str(plan['source']), boardName: preview.boardName, connections, tiles, preview, planHash: str(r['plan_hash']) };
+  return { source: str(plan['source']), boardName: preview.boardName, fillsHome: obj(plan['board'])['fills_home'] === true, connections, tiles, preview, planHash: str(r['plan_hash']) };
 }
 
 /** What the person decided, sent back as the hub's Choices. */

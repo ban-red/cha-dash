@@ -56,6 +56,7 @@ func init() {
 	add("boards", map[string]Op{
 		"GET /api/boards":                         {Summary: "The boards; the first call creates Home.", Resp: boardList{}},
 		"GET /api/boards/{id}/layout":             {Summary: "A board's latest layout, tiles and revision.", Resp: layoutBody{}},
+		"POST /api/boards/{id}/home":              {Summary: "Make a board Home, the one the front page opens; returns the new order.", Resp: boardList{}},
 		"PUT /api/boards/{id}/layout":             {Summary: "Save a board's layout at the next revision.", Body: layoutBody{}, Resp: revisionBody{}, Fail: map[int]any{409: layoutConflict{}}},
 		"GET /api/boards/{id}/discovery":          {Summary: "The resources dismissed from a board's label discovery.", Resp: dismissedBody{}},
 		"POST /api/boards/{id}/discovery/dismiss": {Summary: "Dismiss resources from a board's label discovery.", Body: resourcesBody{}, Resp: dismissedBody{}},
