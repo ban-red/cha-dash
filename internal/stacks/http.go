@@ -26,6 +26,7 @@ const maxBody = 768 << 10
 //
 //	GET    /api/stacks                         every node's stacks and adoptable projects
 //	GET    /api/stacks/secrets                 stack secrets: names and whether set
+//	PUT    /api/stacks/secrets                 {secrets: {name: value}} → 204, many at once
 //	PUT    /api/stacks/secrets/{name}          {value} → 204; DELETE … → 204
 //	GET    /api/stacks/{node}/{stack}          one stack: file, history, draft, secrets
 //	PUT    /api/stacks/{node}/{stack}          {content, revision} → {draft}; 409 when stale
@@ -48,6 +49,7 @@ const maxBody = 768 << 10
 func (s *Service) Register(mux *http.ServeMux, session func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/stacks", session(http.HandlerFunc(s.handleList)))
 	mux.Handle("GET /api/stacks/secrets", session(http.HandlerFunc(s.handleSecrets)))
+	mux.Handle("PUT /api/stacks/secrets", session(http.HandlerFunc(s.handlePutSecrets)))
 	mux.Handle("PUT /api/stacks/secrets/{name}", session(http.HandlerFunc(s.handlePutSecret)))
 	mux.Handle("DELETE /api/stacks/secrets/{name}", session(http.HandlerFunc(s.handleDeleteSecret)))
 	mux.Handle("GET /api/stacks/{node}/{stack}", session(http.HandlerFunc(s.handleGet)))
@@ -545,6 +547,58 @@ func (s *Service) handlePutSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Audit.Change(r, "settings.stacks.secret.update", "secret:"+secretPrefix+name, map[string]string{"name": name}, authz.T1, nil)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// maxBulkSecrets bounds PUT /api/stacks/secrets: one request, at most this
+// many names, and maxBulkBody bytes in all.
+const (
+	maxBulkSecrets = 200
+	maxBulkBody    = 1 << 20
+)
+
+// handlePutSecrets sets many stack secrets at once (the bulk editor). Every
+// name and value is checked before any is written, so a typo writes
+// nothing. Each write is audited like a single PUT, with the name only.
+func (s *Service) handlePutSecrets(w http.ResponseWriter, r *http.Request) {
+	if s.vault == nil {
+		httpx.Say(w, http.StatusServiceUnavailable, "unavailable", msg.New("stacks.vault_unavailable"))
+		return
+	}
+	var req struct {
+		Secrets map[string]string `json:"secrets"`
+	}
+	if !httpx.DecodeJSONLimit(w, r, &req, maxBulkBody) {
+		return
+	}
+	defer clear(req.Secrets)
+	if len(req.Secrets) == 0 || len(req.Secrets) > maxBulkSecrets {
+		httpx.Say(w, http.StatusUnprocessableEntity, "invalid", msg.New("stacks.secrets_count"))
+		return
+	}
+	names := sortedKeys(req.Secrets)
+	for _, name := range names {
+		if !secretNameRE.MatchString(name) {
+			httpx.Say(w, http.StatusUnprocessableEntity, "invalid", msg.New("stacks.bad_secret_name_named", "name", name))
+			return
+		}
+		if req.Secrets[name] == "" {
+			httpx.Say(w, http.StatusUnprocessableEntity, "invalid", msg.New("stacks.secret_value_missing_named", "name", name))
+			return
+		}
+		if len(req.Secrets[name]) > vault.MaxValueSize {
+			httpx.Say(w, http.StatusUnprocessableEntity, "invalid", msg.New("stacks.secret_too_large_named", "name", name))
+			return
+		}
+	}
+	for _, name := range names {
+		if err := s.vault.Put(r.Context(), secretPrefix+name, []byte(req.Secrets[name])); err != nil {
+			s.log.Error("stacks: save secret", "name", name, "err", err)
+			httpx.Say(w, http.StatusInternalServerError, "internal", msg.New("hub.internal_error"))
+			return
+		}
+		s.Audit.Change(r, "settings.stacks.secret.update", "secret:"+secretPrefix+name, map[string]string{"name": name}, authz.T1, nil)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

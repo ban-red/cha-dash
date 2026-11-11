@@ -13,11 +13,15 @@ func init() {
 		"stacks.move_one_source":   "Send exactly one of from_path and content.",
 
 		// Stack secrets.
-		"stacks.vault_unavailable":    "The vault isn't available.",
-		"stacks.bad_secret_name":      "A secret name uses letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit.",
-		"stacks.secret_value_missing": "Send the secret's value.",
-		"stacks.secret_too_large":     "A secret can be at most 64 KiB.",
-		"stacks.secret_missing":       "The secret \"{name}\" isn't set. Set it under Settings → Stacks → Secrets first.",
+		"stacks.vault_unavailable":          "The vault isn't available.",
+		"stacks.bad_secret_name":            "A secret name uses letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit.",
+		"stacks.secret_value_missing":       "Send the secret's value.",
+		"stacks.secret_too_large":           "A secret can be at most 64 KiB.",
+		"stacks.secrets_count":              "Send between 1 and 200 secrets at once.",
+		"stacks.bad_secret_name_named":      "\"{name}\" isn't a valid secret name: use letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit. Nothing was saved.",
+		"stacks.secret_value_missing_named": "\"{name}\" has no value. Nothing was saved.",
+		"stacks.secret_too_large_named":     "\"{name}\" is over 64 KiB. Nothing was saved.",
+		"stacks.secret_missing":             "The secret \"{name}\" isn't set. Set it under Settings → Stacks → Secrets first.",
 
 		// Git syncs.
 		"stacks.synced":               "Edit {path} on {branch} in {url}.",

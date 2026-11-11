@@ -264,7 +264,7 @@ describe('Settings → Nodes: remote nodes', () => {
     await form.trigger('submit');
     await flushPromises();
     expect(form.text()).toContain('Use 1–63 letters');
-    expect(f.calls.some((c) => c.method === 'POST')).toBe(false);
+    expect(f.calls.some((c) => c.method === 'POST' && c.path === '/api/nodes/tokens')).toBe(false);
 
     await form.find('input[type="text"]').setValue('pi');
     await form.find('select').setValue('60');

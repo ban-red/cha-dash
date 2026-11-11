@@ -396,6 +396,11 @@ type DeployRequest struct {
 	Source string `json:"source,omitempty"`
 	// Hold names services held on their image, as in PlanRequest.
 	Hold []string `json:"hold,omitempty"`
+	// Force is a forced re-deploy (stack.redeploy): the same file deploys
+	// too, rather than answer unchanged, every service's image is pulled
+	// again (but a held one's), and every container is recreated. The
+	// commit says "Redeploy <name>", kind deploy.
+	Force bool `json:"force,omitempty"`
 }
 
 // RollbackRequest restores the file of an earlier commit as a new commit,

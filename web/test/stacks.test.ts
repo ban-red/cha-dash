@@ -225,7 +225,7 @@ describe('Settings → Stacks: one stack', () => {
     await settle();
     await settle();
     expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe(DRAFTED);
-    expect(w.find('.sk-gutter').findAll('span')).toHaveLength(DRAFTED.split('\n').length);
+    expect(w.find('.ce-gutter').findAll('span')).toHaveLength(DRAFTED.split('\n').length);
     expect(w.find('.sk-msg').text()).toContain('line 2');
     expect(w.find('.sk-msg').text()).toContain('web has no healthcheck');
     expect(w.find('.sk-chips').text().replace(/\s+/g, ' ')).toContain('db_password · set');
@@ -265,7 +265,7 @@ describe('Settings → Stacks: one stack', () => {
     expect(w.find('.sk-sum').text()).toBe('1 error');
     expect(w.find('.sk-msg.error').text()).toContain('line 3');
     expect(w.find('.sk-msg.error').text()).toContain('services.web.image must be a string');
-    expect(w.find('.sk-gutter span.e').text()).toBe('3');
+    expect(w.find('.ce-gutter span.e').text()).toBe('3');
     expect(w.find('.sk-deploy').attributes('aria-disabled')).toBe('true');
     expect(w.find('.sk-why').text()).toBe('Save the draft first: Deploy runs the saved draft.');
     expect(await axeViolations()).toEqual([]);
@@ -406,9 +406,9 @@ describe('Settings → Stacks: one stack', () => {
 
   it('offers the lifecycle for the stack’s state, and Remove takes its volumes only with the name typed again', async () => {
     const at = (status: StackDetail['status']) => lifecycleOffers({ name: 'media', managed: true, protected: false, status }).map((o) => `${o.text} ${o.tier}`);
-    expect(at('running')).toEqual(['Update T2', 'Stop T1', 'Restart T1', 'Take down T2', 'Remove T3']);
-    expect(at('stopped')).toEqual(['Update T2', 'Start T1', 'Restart T1', 'Take down T2', 'Remove T3']);
-    expect(at('partial')).toEqual(['Update T2', 'Stop T1', 'Start T1', 'Restart T1', 'Take down T2', 'Remove T3']);
+    expect(at('running')).toEqual(['Update T2', 'Stop T1', 'Restart T1', 'Force re-deploy T2', 'Take down T2', 'Remove T3']);
+    expect(at('stopped')).toEqual(['Update T2', 'Start T1', 'Restart T1', 'Force re-deploy T2', 'Take down T2', 'Remove T3']);
+    expect(at('partial')).toEqual(['Update T2', 'Stop T1', 'Start T1', 'Restart T1', 'Force re-deploy T2', 'Take down T2', 'Remove T3']);
     expect(at('down')).toEqual(['Start T1', 'Remove T3']);
     expect(lifecycleOffers({ name: 'media', managed: true, protected: false, status: 'down' })[0]!.label).toBe('Start media (deploys its last commit)');
     expect(lifecycleOffers({ name: 'chadash', managed: true, protected: true, status: 'running' })).toEqual([]);
@@ -423,7 +423,7 @@ describe('Settings → Stacks: one stack', () => {
     await settle();
     await settle();
     expect(w.find('[data-subject="stack:local/media"]').exists()).toBe(true);
-    expect(w.findAll('.skl button').map((b) => b.text())).toEqual(['UpdateT2', 'StopT1', 'RestartT1', 'Take downT2', 'RemoveT3']);
+    expect(w.findAll('.skl button').map((b) => b.text())).toEqual(['UpdateT2', 'StopT1', 'RestartT1', 'Force re-deployT2', 'Take downT2', 'RemoveT3']);
 
     const remove = () => w.find('button[aria-label="Remove media"]');
     await w.find('.skl-vols input[type="checkbox"]').setValue(true);
@@ -433,6 +433,19 @@ describe('Settings → Stacks: one stack', () => {
     await remove().trigger('click');
     await settle();
     expect(e.plans.at(-1)).toEqual({ action: 'stack.remove', target: 'stack:local/media', params: { volumes: true, confirm_volumes: 'media' } });
+  });
+
+  it('Force re-deploy plans stack.redeploy on the stack, as T2', async () => {
+    const { e } = hub();
+    const h = open('/settings/stacks/local/media');
+    const w = h.mountIn(StacksPane);
+    await settle();
+    await settle();
+    const btn = w.find('button[aria-label="Force re-deploy media (pull every image, recreate every container)"]');
+    expect(btn.text()).toBe('Force re-deployT2');
+    await btn.trigger('click');
+    await settle();
+    expect(e.plans.at(-1)).toEqual({ action: 'stack.redeploy', target: 'stack:local/media' });
   });
 
   it('the list stops a running stack and starts a stopped one, one button each', async () => {

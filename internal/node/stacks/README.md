@@ -19,7 +19,7 @@ The node's stacks module. Cha Dash owns compose stacks on the host the node runs
 | `stack.get` | `stacks.read` | One stack: the committed file (or the file at commit `at`), `.env` key names only, `x-chadash`, containers, the project's named volumes, the last 50 commits, referenced secrets. A stack `stack.remove` took out of the root answers `not_found`, except with `at`: then it's that version (the remove commit stands for the one before it) and its history, to restore from |
 | `stack.validate` | `stacks.read` | Loads a proposed file with compose-go. Secret references are checked for syntax, never resolved. The guard's refusals are errors and its root-equivalent findings warnings (see "What a stack may do on the host"). Returns messages with line numbers |
 | `stack.plan` | `stacks.read` | Compares config hashes (`compose.ServiceHash`) with the running containers' labels. Lists services to create, recreate (and pull) or remove, a downtime estimate, and `root_equivalent`: what the file does that amounts to root on the host. Refuses what the guard refuses (`invalid`) and recreating or removing a container `docker.protect` names (`protected`) |
-| `stack.deploy` | `stacks.deploy` | The seven steps below |
+| `stack.deploy` | `stacks.deploy` | The seven steps below. With `force` (the hub's `stack.redeploy`) the same file deploys too: every service's image is pulled again, but a held one's, and every container is recreated (`Docker.Recreate`, `up --force-recreate`). The commit reads "Redeploy <name>: …", kind `deploy` |
 | `stack.rollback` | `stacks.deploy` | An earlier commit's file as a new commit, through the same steps. The services it recreates are pinned to the digests they last ran; the rest are left as they are. On a removed stack it restores the file ("Restore … from …"); the remove commit itself stands for the one before it |
 | `stack.stop` | `stacks.deploy` | `compose stop`: the containers stay, stopped. The stack reads `stopped`, which is a state, not drift |
 | `stack.start` | `stacks.deploy` | `compose start` of the containers there are. With none at all (never up, or down) it's `not_deployed`, and the hub deploys the current commit instead: a deploy of the file at HEAD isn't `unchanged` when the stack has no containers |
@@ -66,7 +66,7 @@ The work runs on even when the request's context ends: the hub that asked is the
 ## The deploy pipeline
 
 1. **Validate.** The loader, secret references, `x-chadash`, the guard. Every reference must come with the request. The guard runs again on the file loaded with the real secret values, since a value can be a path.
-2. **Plan** from config hashes against the running containers. A file equal to the last commit is `unchanged`, and nothing happens. A plan that recreates or removes a protected container (`docker.protect`, the hub, the node) is refused (`protected`).
+2. **Plan** from config hashes against the running containers. A file equal to the last commit is `unchanged`, and nothing happens, unless the deploy is forced: then every service is planned as a recreate ("forced re-deploy") and a pull (`forceAll` in `plan.go`). A plan that recreates or removes a protected container (`docker.protect`, the hub, the node) is refused (`protected`).
 3. **Preflight.** A dry run through Compose's reconciler resolves every image, so a bad tag is `blocked` before anything stops. A registry the node can't reach reads "couldn't check", not "would fail".
 4. **Commit** the attempt (`Deploy media: recreate web · by sam via web · t_…`), recording the images running now.
 5. **Pull** what changed, then **up --wait**. Progress streams as `stackproto.Progress`.
@@ -158,6 +158,7 @@ Unknown keys and bad values are warnings, never errors.
 - git remotes: a fetch from a local repository over `file://` (go-git's in-process server), a new commit, a shared cache, the size, byte and time limits, pruning idle caches, redirects outside the allowlist, the URL and allowlist refusals, scrubbed errors, the auth each credential kind builds and SSH host-key pinning, and the `Chadash-Source` trailer;
 - secrets never on disk;
 - moving from another tool's file and from an in-place stack, supplied content, every rewrite, and each refusal (`move_test.go`); symlinked and FIFO files refused, and staging outside the stacks (`move_files_test.go`);
+- a forced re-deploy (`redeploy_test.go`): the same file pulled and recreated as "Redeploy media", a moved tag's digest running after it, a recreate even when nothing moved, a failing gate rolled back pinned, and a held service recreated on its digest, not pulled;
 - updates (`update_test.go`): the check before and after a tag moves, an update recreating only the moved service as an empty commit with its trailer, nothing moved (no commit), a rollback to the commit before it bringing the old digest back, a broken image rolled back pinned, `services` and `hold`, pinned and local images, a registry that needs a login (the check's sentence, the update blocked), secrets, and each refusal of both verbs;
 - self-update: a good image, a bad one rolled back, the node's own image and other refusals, the policy grant, and the result while it runs and after the node stopped mid-update (`selfupdate_test.go`); no registry digest to roll back to, and stopped leftovers of earlier recreates (`selfupdate_refs_test.go`).
 
@@ -174,6 +175,7 @@ Unknown keys and bad values are warnings, never errors.
 - a new stack whose first deploy fails being taken down, its file removed;
 - the lifecycle (`lifecycle_engine_test.go`): stop keeps the same containers, stopped, and the list says stopped without drift; start runs the same ones; restart passes the gate; down removes the containers and the network and keeps the named volume; a never-healthy service fails restart's gate and nothing is rolled back; remove deletes the folder as a commit, keeps the volume, and a rollback restores it; remove with volumes removes them.
 
+- a forced re-deploy (`redeploy_engine_test.go`): the same file, unchanged without force, gets a new container and the moved tag's digest with it;
 - updates (`update_engine_test.go`): a stack on a tag, a new image pushed to it, the check saying it moved, the update recreating only that service, a never-healthy image on the tag rolled back to the digest that ran, and a rollback to the commit before the update running the first digest again;
 - a private registry behind htpasswd: blocked at the dry run with the login sentence when `images.registries` doesn't list it (the config's login is never sent), deployed, checked (`login: used`) and updated when it does, and the password in no reply, progress line, error, log line or commit.
 

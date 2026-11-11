@@ -128,3 +128,10 @@ export function validHubUrl(s: string): boolean {
 export function validNodeName(s: string): boolean {
   return /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/.test(s) && !['hooks', 'secrets'].includes(s.toLowerCase());
 }
+
+/**
+ * This host's usual Docker endpoints, which Docker → Nodes asks about without
+ * a tick (LocalDocker.vue): the mounted socket, and the host's Docker API on
+ * 2375 by name and through the default bridge's gateway. None leaves the machine.
+ */
+export const LOCAL_DOCKER: readonly string[] = ['unix:///var/run/docker.sock', 'tcp://host.docker.internal:2375', 'tcp://172.17.0.1:2375'];

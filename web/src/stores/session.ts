@@ -12,7 +12,8 @@
  * (lib/inline.ts), it checked the session to do so, so the app starts
  * signed in with no request at all, and the front page renders from it.
  */
-import { inject, provide, reactive, type InjectionKey } from 'vue';
+import { inject, provide, reactive, watch, type InjectionKey } from 'vue';
+import { clearDismissed } from './muted';
 import { ApiError, api, IP_BANNED_MESSAGE } from '../lib/api';
 import type { InlineSnapshot } from '../lib/inline';
 import type { Snapshot } from '../lib/snapshot';
@@ -121,6 +122,15 @@ export function createSession(opts: SessionOptions = {}) {
     automation: false,
     signIn: undefined,
   });
+  // Whatever ended the last session (sign-out, expiry, a revoke), the
+  // sign-in page comes before the next one: dismissals in Needs attention
+  // last until then (stores/muted.ts).
+  watch(
+    () => state.phase,
+    (p) => {
+      if (p === 'login' || p === 'setup') clearDismissed();
+    },
+  );
   /** The snapshot the offline front page opens on; taken once by the shell. Not reactive. */
   let restored: Snapshot | undefined;
   /** The hub's first-paint snapshot; taken once by the shell. Not reactive. */

@@ -66,10 +66,15 @@ const PANES = computed(() =>
     p.id === 'security' && !ui.can.value.securitySettings ? { ...p, note: 'passkeys' } : p.id === 'notifications' && !ui.can.value.users ? { ...p, note: 'this device' } : p,
   ),
 );
-/** The nav in three groups, so eleven panes read as three decisions. A group with no pane for this role is left out. */
+/**
+ * The nav in groups, so many panes read as a few decisions. Docker (stacks,
+ * nodes, image updates) has its own group under Connect. A group with no
+ * pane for this role is left out.
+ */
 const GROUPS: { label: string; ids: SettingsPane[] }[] = [
   { label: 'This device', ids: ['general'] },
-  { label: 'Connect', ids: ['integrations', 'stacks', 'nodes', 'updates', 'backups', 'import'] },
+  { label: 'Connect', ids: ['integrations', 'backups', 'import'] },
+  { label: 'Docker', ids: ['stacks', 'nodes', 'updates'] },
   { label: 'Keep', ids: ['backup', 'history', 'timeline'] },
   { label: 'People & access', ids: ['users', 'tokens', 'displays', 'security', 'notifications', 'audit'] },
 ];

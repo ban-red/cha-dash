@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ const ActionSource = "stacks"
 // Action IDs.
 const (
 	ActionDeploy   = "stack.deploy"
+	ActionRedeploy = "stack.redeploy"
 	ActionRollback = "stack.rollback"
 	ActionAdopt    = "stack.adopt"
 	ActionUnadopt  = "stack.unadopt"
@@ -35,6 +37,7 @@ const deployTimeout = 30 * time.Minute
 // ActionSource):
 //
 //	stack.deploy    T2  the saved draft, through the node's seven steps; undo is a rollback
+//	stack.redeploy  T2  forced: the draft, else the committed file, with every image pulled and every container recreated; undo is a rollback
 //	stack.rollback  T2  {"commit"}: an earlier version as a new commit, pinned; undo rolls forward
 //	stack.adopt     T1  adopt a running project in place (or accept edits made outside); undo un-adopts
 //	stack.unadopt   T1  stop managing a stack; nothing on disk or in Docker changes; undo adopts
@@ -62,6 +65,22 @@ func (s *Service) Actions() []action.Def {
 				return &action.Undo{Action: ActionRollback, Params: commitParams(ref.Head), Label: "Roll back " + r.Target.Name + " to " + short(ref.Head)}
 			},
 			Execute: s.executeDeploy,
+		},
+		{
+			ID: ActionRedeploy, Title: "Force re-deploy", Targets: []string{"stack"}, Tier: action.T2, Async: true, Timeout: deployTimeout,
+			Resolve:       s.resolveFor(ActionRedeploy),
+			Preconditions: s.redeployPreconditions,
+			Label:         func(r action.Request) string { return "Force re-deploy " + r.Target.Name },
+			Steps:         redeploySteps,
+			BlastRadius:   s.blastRadius,
+			Undo: func(r action.Request) *action.Undo {
+				ref := refOf(r)
+				if ref.Head == "" {
+					return nil
+				}
+				return &action.Undo{Action: ActionRollback, Params: commitParams(ref.Head), Label: "Roll back " + r.Target.Name + " to " + short(ref.Head)}
+			},
+			Execute: s.executeRedeploy,
 		},
 		{
 			ID: ActionRollback, Title: "Roll back", Targets: []string{"stack"}, Tier: action.T2, Async: true, Timeout: deployTimeout,
@@ -246,6 +265,25 @@ func (s *Service) resolveFor(id string) func(ctx context.Context, target string)
 			}
 			state = append(state, ref.DraftSHA)
 		}
+		if id == ActionRedeploy && ref.Exists {
+			// The saved draft if there is one, else the file at HEAD.
+			draft, err := s.draft(ctx, node, name)
+			if err != nil {
+				return action.Target{}, err
+			}
+			content := st.Content
+			if draft != nil {
+				ref.DraftRevision, ref.DraftSHA, content = draft.Revision, draft.sha(), draft.Content
+			}
+			if ref.Managed && ref.Protected == "" && !ref.Drift {
+				ref.Plan, ref.Problem = s.planDraft(ctx, node, name, content)
+				ref.Held = s.held(ctx, node, name)
+			}
+			if m := metaSoak(content); m != "" {
+				ref.Soak = m
+			}
+			state = append(state, ref.DraftSHA, strings.Join(ref.Held, ","))
+		}
 		raw, _ := json.Marshal(ref)
 		sum := sha256.Sum256([]byte(strings.Join(state, "\x00")))
 		return action.Target{ID: target, Kind: "stack", Name: name, State: hex.EncodeToString(sum[:8]), Ref: string(raw)}, nil
@@ -316,6 +354,22 @@ func (s *Service) deployPreconditions(_ context.Context, r action.Request) error
 		return action.Precondition(ref.Problem)
 	case ref.Plan != nil && !ref.Plan.Changed:
 		return action.Precondition(fmt.Sprintf("The draft is the same as what %s runs, so there's nothing to deploy.", ref.Stack))
+	}
+	return nil
+}
+
+// redeployPreconditions are a deploy's, less "nothing to deploy": a
+// forced re-deploy of the file that runs is the point.
+func (s *Service) redeployPreconditions(_ context.Context, r action.Request) error {
+	ref := refOf(r)
+	if err := s.common(ref); err != nil {
+		return err
+	}
+	switch {
+	case !ref.Managed:
+		return action.Precondition(fmt.Sprintf("%s isn't managed by Cha Dash yet. Adopt it first.", ref.Stack))
+	case ref.Problem != "":
+		return action.Precondition(ref.Problem)
 	}
 	return nil
 }
@@ -408,6 +462,52 @@ func deploySteps(r action.Request) []action.Step {
 	return append(steps, gateSteps(ref.Soak)...)
 }
 
+// redeploySteps say plainly that a forced re-deploy recreates every
+// container and pulls every image again, then the gate and the rollback.
+func redeploySteps(r action.Request) []action.Step {
+	ref := refOf(r)
+	steps := []action.Step{}
+	if ref.Plan != nil && len(ref.Plan.RootEquivalent) > 0 {
+		steps = append(steps, action.Step{Label: "Root-equivalent on the node's host, which its policy allows: " +
+			strings.Join(ref.Plan.RootEquivalent, "; ") + ". Whoever can deploy this file controls that host."})
+	}
+	if ref.DraftSHA != "" {
+		steps = append(steps, action.Step{Label: "Deploy the saved draft of " + ref.Stack + " as a new commit"})
+	} else {
+		steps = append(steps, action.Step{Label: "Deploy the file " + ref.Stack + " runs now, unchanged, as a new commit"})
+	}
+	steps = append(steps, action.Step{Label: "Check every image can be pulled (a dry run); nothing stops if one can't"})
+	var names, pulls, removes []string
+	if ref.Plan != nil {
+		for _, sp := range ref.Plan.Services {
+			if sp.Action == stackproto.ActionRemove {
+				removes = append(removes, sp.Name)
+				continue
+			}
+			names = append(names, sp.Name)
+			if !slices.Contains(ref.Held, sp.Name) {
+				pulls = append(pulls, sp.Image)
+			}
+		}
+	}
+	if len(names) > 0 {
+		steps = append(steps, action.Step{Label: "Pull every image again, even where the tag is the same: " + strings.Join(pulls, ", ")})
+		steps = append(steps, action.Step{Label: fmt.Sprintf("Recreate every container, changed or not: %s (each down about 2 s)", strings.Join(names, ", "))})
+	} else {
+		steps = append(steps, action.Step{Label: "Pull every image again, even where the tag is the same"},
+			action.Step{Label: "Recreate every container, changed or not (each down about 2 s)"})
+	}
+	for _, h := range ref.Held {
+		if slices.Contains(names, h) {
+			steps = append(steps, action.Step{Label: "Keep " + h + " on the image it runs: it's held in the Update Center"})
+		}
+	}
+	for _, n := range removes {
+		steps = append(steps, action.Step{Label: "Remove " + n + " (no longer in the file)"})
+	}
+	return append(steps, gateSteps(ref.Soak)...)
+}
+
 func rollbackSteps(r action.Request) []action.Step {
 	ref := refOf(r)
 	return append([]action.Step{
@@ -468,34 +568,64 @@ func progressTo(run *action.TaskRun) func(json.RawMessage) {
 }
 
 func (s *Service) executeDeploy(ctx context.Context, r action.Request, run *action.TaskRun) error {
+	return s.deployFile(ctx, r, run, false)
+}
+
+func (s *Service) executeRedeploy(ctx context.Context, r action.Request, run *action.TaskRun) error {
+	return s.deployFile(ctx, r, run, true)
+}
+
+// deployFile sends the stack's draft to its node's deploy. Forced (a
+// re-deploy), it sends the committed file when there's no draft, and the
+// node pulls and recreates everything.
+func (s *Service) deployFile(ctx context.Context, r action.Request, run *action.TaskRun, force bool) error {
 	ref := refOf(r)
 	draft, err := s.draft(ctx, ref.Node, ref.Stack)
 	if err != nil {
 		return err
 	}
-	if draft == nil || draft.sha() != ref.DraftSHA {
+	var content string
+	switch {
+	case draft != nil && draft.sha() == ref.DraftSHA:
+		content = draft.Content
+	case force && draft == nil && ref.DraftSHA == "":
+		// No draft: the file at HEAD, which the node checks is still HEAD.
+		var st stackproto.Stack
+		if err := s.call(ctx, ref.Node, stackproto.VerbGet, stackproto.GetRequest{Stack: ref.Stack}, &st, s.timeout, nil); err != nil {
+			return nodeFail(err)
+		}
+		if st.Head == nil || st.Head.Commit != ref.Head {
+			return action.Fail("conflict", ref.Stack+" changed since this was planned. Plan it again.")
+		}
+		content = st.Content
+	default:
 		return action.Fail("conflict", "The draft changed since this was planned. Plan the deploy again.")
 	}
 	run.Step("Read the secrets the file references")
-	refs := secretRefs(draft.Content)
+	refs := secretRefs(content)
 	secrets, err := s.resolveSecrets(ctx, refs)
 	if err != nil {
 		return action.Fail("secret_missing", firstSentenceOf(err))
 	}
 	defer clear(secrets)
-	// The draft is the hub's content, so these names are the stack's: a
-	// later rollback may send them again, and nothing else.
+	// The draft is the hub's content (and the committed file was), so these
+	// names are the stack's: a later rollback may send them again, and
+	// nothing else.
 	if err := s.grantSecrets(ctx, ref.Node, ref.Stack, refs); err != nil {
 		return err
 	}
 	req := stackproto.DeployRequest{
-		Stack: ref.Stack, Content: draft.Content, Secrets: secrets, ExpectHead: ref.Head,
-		By: r.Actor.Name, Via: r.Actor.Via, Ref: run.ID(), Hold: s.held(ctx, ref.Node, ref.Stack),
+		Stack: ref.Stack, Content: content, Secrets: secrets, ExpectHead: ref.Head,
+		By: r.Actor.Name, Via: r.Actor.Via, Ref: run.ID(), Hold: s.held(ctx, ref.Node, ref.Stack), Force: force,
 	}
 	// A draft from git names its commit. When the sync itself deploys it,
 	// the node's commit says "by git sync for <owner>" and carries the
 	// source in a Chadash-Source trailer.
-	gitSHA, fromGit := strings.CutPrefix(draft.Source, SourceGit)
+	var gitSHA string
+	var fromGit bool
+	if draft != nil {
+		gitSHA, fromGit = strings.CutPrefix(draft.Source, SourceGit)
+	}
 	if fromGit && r.Actor.Kind == action.KindSync {
 		req.By = r.Actor.UserName
 		if y, err := s.syncByStack(ctx, ref.Node, ref.Stack); err == nil && y != nil {
@@ -514,7 +644,7 @@ func (s *Service) executeDeploy(ctx context.Context, r action.Request, run *acti
 		return err
 	}
 	// The draft is what runs now; clear it (unless someone saved a newer one).
-	if res.Outcome == stackproto.OutcomeDeployed || res.Outcome == stackproto.OutcomeUnchanged {
+	if draft != nil && (res.Outcome == stackproto.OutcomeDeployed || res.Outcome == stackproto.OutcomeUnchanged) {
 		if err := s.deleteDraft(context.WithoutCancel(ctx), ref.Node, ref.Stack, ref.DraftRevision); err != nil {
 			s.log.Warn("stacks: couldn't clear the deployed draft", "stack", ref.Stack, "err", err)
 		}

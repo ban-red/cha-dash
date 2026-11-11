@@ -8,7 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Force re-deploy a stack.** A stack's Manage menu offers Force re-deploy (`stack.redeploy`, T2) even when nothing changed: it deploys the saved draft, or the committed file if there's none, pulls every image again and recreates every container, through the same dry run, health gate and automatic rollback as a deploy. Held services stay on their image. Update the node to get this.
+- **Edit stack secrets in bulk.** Edit in bulk opens a `name=value` editor, like a .env file, listing every stored name with its value blank (blank keeps what's stored). It saves in one request (`PUT /api/stacks/secrets`), and nothing is saved while any line is wrong. **Show values** turns what you type into plain text, in the field and the bulk editor. Stored values still never come back from the hub.
+- **A code editor for YAML, JSON and Markdown.** The compose file and Spec YAML editors highlight syntax as you type. Tab and Shift+Tab indent and outdent, also across a selection, and Enter keeps the indent. YAML always gets spaces. To leave the editor with the keyboard, press Esc then Tab, or Ctrl+M to make Tab move focus. It has no dependencies and stays fast on a 256 KiB file.
+- **Docker → Nodes finds Docker on the hub's own machine.** When the pane opens, it asks the compose sidecar, a mounted Docker socket, and the host's Docker API on 2375, and lists each engine Cha Dash doesn't read yet, with Add. It never looks at another machine.
+- **Dismiss anything in Needs attention until you sign in again.** Every strip has Dismiss, critical ones too. A dismissed warning that turns critical shows again, the Inbox can bring it back, and the next sign-in page clears every dismissal on that device.
 - **A board switcher.** With more than one board, the toolbar shows the board on screen; its menu lists every board and marks Home, the one that opens at `/`. Admins can make the board on screen Home (`POST /api/boards/{id}/home`).
+
+### Changed
+
+- **Docker has its own group in Settings,** after Connect: Stacks, Nodes and Updates.
+- **Hide for good** is the new name for Hide on a Needs attention warning. As before, it hides the warning on this device until it turns critical.
 
 ### Fixed
 

@@ -373,7 +373,9 @@ describe('Settings by role', () => {
     const $ = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent?.trim());
     const o = sheetFor('owner');
     await settle();
-    expect($('.st-nav a span')).toEqual(['General', 'Integrations', 'Stacks', 'Nodes', 'Updates', 'Backups', 'Bring in', 'Backup', 'History', 'Timeline', 'Users', 'API tokens', 'Displays', 'Security', 'Notifications', 'Audit']);
+    expect($('.st-nav a span')).toEqual(['General', 'Integrations', 'Backups', 'Bring in', 'Stacks', 'Nodes', 'Updates', 'Backup', 'History', 'Timeline', 'Users', 'API tokens', 'Displays', 'Security', 'Notifications', 'Audit']);
+    expect($('.st-group-h')).toEqual(['This device', 'Connect', 'Docker', 'Keep', 'People & access']);
+    expect($('.st-group[aria-label="Docker"] a span')).toEqual(['Stacks', 'Nodes', 'Updates']);
     o.w.unmount();
     document.body.innerHTML = '';
     sheetFor('admin', '/settings/security');

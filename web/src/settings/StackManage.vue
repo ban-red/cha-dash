@@ -4,9 +4,11 @@
  * copy is still there, the tool that wrote it may still deploy it), Move for a
  * stack adopted in place, and Un-adopt (`stack.unadopt`, T1 with Undo), which
  * stops versioning it and leaves its files and containers as they are.
- * Above them, the whole stack's lifecycle: Stop, Start, Restart (T1), Take
- * down (T2) and Remove (T3, the name typed; deleting its volumes needs the
- * name typed here too). Each plans its action, so the dialog its tier asks
+ * Above them, the whole stack's lifecycle: Stop, Start, Restart (T1), Force
+ * re-deploy (T2: every image pulled and every container recreated, even with
+ * nothing changed, through the health gate), Take down (T2) and Remove (T3,
+ * the name typed; deleting its volumes needs the name typed here too). Each
+ * plans its action, so the dialog its tier asks
  * for shows the containers, what depends on them and the volumes.
  *
  * Shown in the stack's page (StackEditor.vue) under the file's path.

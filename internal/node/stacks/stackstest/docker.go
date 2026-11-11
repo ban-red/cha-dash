@@ -237,10 +237,25 @@ func (f *Docker) Pull(_ context.Context, p *types.Project, services []string, pr
 // Up implements dockerapi.Docker: services whose hash changed get a new
 // container; orphans go.
 func (f *Docker) Up(_ context.Context, p *types.Project, _ time.Duration, progress func(dockerapi.Event)) error {
+	return f.up(p, false, progress)
+}
+
+// Recreate implements dockerapi.Docker: Up with every container new. It's
+// recorded as "up <name> --force-recreate", so Called("up <name>") counts
+// it with the others.
+func (f *Docker) Recreate(_ context.Context, p *types.Project, _ time.Duration, progress func(dockerapi.Event)) error {
+	return f.up(p, true, progress)
+}
+
+func (f *Docker) up(p *types.Project, force bool, progress func(dockerapi.Event)) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ups++
-	f.calls = append(f.calls, "up "+p.Name)
+	if force {
+		f.calls = append(f.calls, "up "+p.Name+" --force-recreate")
+	} else {
+		f.calls = append(f.calls, "up "+p.Name)
+	}
 	env := map[string]map[string]string{}
 	for name, svc := range p.Services {
 		env[name] = map[string]string{}
@@ -281,7 +296,7 @@ func (f *Docker) Up(_ context.Context, p *types.Project, _ time.Duration, progre
 			return err
 		}
 		want := f.localDigest(svc.Image)
-		if c := byService[name]; c != nil && c.ConfigHash == h && (f.NoRepoDigests || f.runs(c) == want) {
+		if c := byService[name]; !force && c != nil && c.ConfigHash == h && (f.NoRepoDigests || f.runs(c) == want) {
 			next = append(next, c)
 			continue
 		}

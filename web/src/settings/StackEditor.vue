@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * One stack, or a new one (`fresh`): the compose file in a plain textarea,
+ * One stack, or a new one (`fresh`): the compose file in UiCodeEditor,
  * checked by the hub as you type (600 ms after the last key, nothing saved),
  * with its messages, the secrets it references, the plan per service and the
  * line diff against the committed file. Save draft keeps it on the hub
@@ -12,8 +12,8 @@
  * rolls back with `stack.rollback`; a drifted stack accepts the edits made
  * outside Cha Dash with `stack.adopt`.
  *
- * No editor library: a textarea and a line-number gutter, all in the Stacks
- * chunk.
+ * No editor library: UiCodeEditor is our own textarea over a highlight layer,
+ * in the Stacks chunk.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
@@ -48,6 +48,7 @@ import {
 } from './stacks';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
+import UiCodeEditor from '../ui/CodeEditor.vue';
 import StackSync from './StackSync.vue';
 import { editWhere, sourceWords, type SyncView } from './sync';
 import StackManage from './StackManage.vue';
@@ -222,9 +223,7 @@ const downtime = computed(() => {
 
 // ── the editor ──
 
-const area = ref<HTMLTextAreaElement | null>(null);
-const gutter = ref<HTMLElement | null>(null);
-const lineCount = computed(() => content.value.split('\n').length);
+const area = ref<InstanceType<typeof UiCodeEditor> | null>(null);
 const lineMarks = computed(() => {
   const marks: Record<number, 'e' | 'w'> = {};
   for (const m of validation.value?.messages ?? []) {
@@ -236,23 +235,9 @@ const lineMarks = computed(() => {
 });
 const escArmed = ref(false);
 
-function syncScroll(): void {
-  if (gutter.value && area.value) gutter.value.scrollTop = area.value.scrollTop;
-}
-
 /** Put the caret on a line the hub named, and scroll it into view. */
 function gotoLine(line: number): void {
-  const el = area.value;
-  if (!el) return;
-  const lines = content.value.split('\n');
-  const n = Math.min(Math.max(1, line), lines.length);
-  let start = 0;
-  for (let i = 0; i < n - 1; i++) start += (lines[i]?.length ?? 0) + 1;
-  el.focus();
-  el.setSelectionRange(start, start + (lines[n - 1]?.length ?? 0));
-  const lh = parseFloat(getComputedStyle(el).lineHeight) || 20;
-  el.scrollTop = Math.max(0, (n - 3) * lh);
-  syncScroll();
+  area.value?.revealLine(line);
 }
 
 /** Esc in the editor with unsaved edits asks once before Settings closes. */
@@ -520,26 +505,18 @@ onBeforeUnmount(() => {
         <span v-else-if="!fresh" class="st-meta">no draft · showing the committed file</span>
         <span v-if="dirty" class="chip">unsaved edits</span>
       </div>
-      <div class="sk-ed">
-        <div ref="gutter" class="sk-gutter" aria-hidden="true">
-          <span v-for="i in lineCount" :key="i" :class="lineMarks[i]">{{ i }}</span>
-        </div>
-        <textarea
-          :id="`${uid}-yaml`"
-          ref="area"
-          v-model="content"
-          class="sk-area"
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
-          wrap="off"
-          :readonly="readOnly"
-          :aria-invalid="counts.error ? true : undefined"
-          :aria-describedby="`${uid}-sum`"
-          @scroll="syncScroll"
-          @keydown.esc="onEsc"
-        ></textarea>
-      </div>
+      <UiCodeEditor
+        :id="`${uid}-yaml`"
+        ref="area"
+        v-model="content"
+        class="sk-ed"
+        language="yaml"
+        :marks="lineMarks"
+        :readonly="readOnly"
+        :aria-invalid="counts.error ? true : undefined"
+        :aria-describedby="`${uid}-sum`"
+        @keydown.esc="onEsc"
+      />
       <p v-if="escArmed" class="st-meta" role="status">Unsaved edits. Press Esc again to close Settings and lose them.</p>
 
       <!-- what the hub says about it -->
@@ -724,56 +701,7 @@ onBeforeUnmount(() => {
   color: var(--text-2);
 }
 .sk-ed {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  height: clamp(16rem, 48vh, 34rem);
-  border: var(--hairline) solid var(--line-2);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  overflow: hidden;
-}
-.sk-ed:focus-within {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-.sk-gutter,
-.sk-area {
-  font: var(--weight-regular) var(--type-small) / 1.6 var(--font-num);
-  padding: 10px 0;
-}
-.sk-gutter {
-  display: flex;
-  flex-direction: column;
-  min-width: 3.2em;
-  overflow: hidden;
-  padding-inline: 8px 6px;
-  border-right: var(--hairline) solid var(--line);
-  text-align: right;
-  color: var(--text-3);
-  user-select: none;
-}
-.sk-gutter .e {
-  color: var(--down-text);
-  font-weight: var(--weight-medium);
-}
-.sk-gutter .w {
-  color: var(--attention-text);
-}
-.sk-area {
-  width: 100%;
-  height: 100%;
-  padding-inline: 10px;
-  border: 0;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: var(--text);
-  white-space: pre;
-  overflow: auto;
-  tab-size: 2;
-}
-.sk-area[readonly] {
-  color: var(--text-2);
+  --ce-height: clamp(16rem, 48vh, 34rem);
 }
 .sk-check {
   display: flex;

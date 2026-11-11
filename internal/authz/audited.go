@@ -61,6 +61,7 @@ var Audited = map[string]string{
 	"POST /api/nodes/tokens":                           "nodes.token.create",
 	"DELETE /api/nodes/tokens/{id}":                    "nodes.token.revoke",
 	"POST /api/nodes/{id}/approve":                     "nodes.approve",
+	"PUT /api/stacks/secrets":                          "settings.stacks.secret.update",
 	"PUT /api/stacks/secrets/{name}":                   "settings.stacks.secret.update",
 	"DELETE /api/stacks/secrets/{name}":                "settings.stacks.secret.delete",
 	"PUT /api/stacks/{node}/{stack}":                   "settings.stacks.draft.update",

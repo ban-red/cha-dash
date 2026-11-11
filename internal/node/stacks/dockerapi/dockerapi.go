@@ -35,6 +35,9 @@ type Docker interface {
 	// Up applies the project, removing orphans, and waits up to wait for
 	// every container to run (and be healthy, where it has a healthcheck).
 	Up(ctx context.Context, p *types.Project, wait time.Duration, progress func(Event)) error
+	// Recreate is Up with every container recreated, whether its config
+	// changed or not (up --force-recreate): a forced re-deploy.
+	Recreate(ctx context.Context, p *types.Project, wait time.Duration, progress func(Event)) error
 	// Down removes the project's containers and networks (never volumes).
 	Down(ctx context.Context, project string, progress func(Event)) error
 	// Stop stops the project's containers and leaves them (compose stop).

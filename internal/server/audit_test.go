@@ -296,6 +296,10 @@ func TestAuditedRoutesRecord(t *testing.T) {
 	}
 	call("DELETE", "/api/stacks/secrets/db_password", nil, 204)
 	expect("DELETE /api/stacks/secrets/{name}")
+	call("PUT", "/api/stacks/secrets", map[string]any{"secrets": map[string]string{"db_password": "FAKE-bulk-secret-value"}}, 204)
+	if ev := expect("PUT /api/stacks/secrets"); strings.Contains(string(ev.Params), "FAKE-bulk-secret") {
+		t.Fatalf("bulk stack secrets: %s", ev.Params)
+	}
 
 	// Notifications: a webhook at a closed port, so its test fails at once.
 	closed := httptest.NewServer(http.NotFoundHandler())

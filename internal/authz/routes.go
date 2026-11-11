@@ -391,6 +391,7 @@ var Routes = []Route{
 	// rolling back and adopting are actions, admin+ by authz.Decide.
 	{Pattern: "GET /api/stacks", Access: Viewer, Token: ScopeGraphRead},
 	{Pattern: "GET /api/stacks/secrets", Access: Admin},
+	{Pattern: "PUT /api/stacks/secrets", Access: Admin},
 	{Pattern: "PUT /api/stacks/secrets/{name}", Access: Admin},
 	{Pattern: "DELETE /api/stacks/secrets/{name}", Access: Admin},
 	{Pattern: "GET /api/stacks/{node}/{stack}", Access: Admin},

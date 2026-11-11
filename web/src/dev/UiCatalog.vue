@@ -10,6 +10,7 @@ import UiButton, { type ButtonSize, type ButtonVariant } from '../ui/Button.vue'
 import UiCloseButton from '../ui/CloseButton.vue';
 import UiDialog from '../ui/Dialog.vue';
 import UiField from '../ui/Field.vue';
+import UiCodeEditor from '../ui/CodeEditor.vue';
 import UiMenu from '../ui/Menu.vue';
 import UiSheet from '../ui/Sheet.vue';
 import Glyph, { type GlyphKind } from '../ui/marks/Glyph.vue';
@@ -29,6 +30,9 @@ const agree = ref(true);
 const dialog = ref<'' | 'plain' | 'form' | 'full'>('');
 const size = ref('Medium');
 const sheet = ref<'' | 'top' | 'right'>('');
+const yaml = ref('# compose.yaml\nservices:\n  web:\n    image: "nginx:${TAG:-1.28}" # pinned\n    ports: [80, 443]\n    environment:\n      DB_PASSWORD: ${secret:db_password}\n      DEBUG: false\n    command: |\n      nginx -g "daemon off;"\n    <<: *defaults\n');
+const json = ref('{\n  "name": "web",\n  "replicas": 2,\n  "tags": ["edge", null],\n  "healthy": true\n}\n');
+const md = ref('# Notes\n\n- Restart **after** the backup, with `docker compose up -d`.\n- See [the docs](https://docs.example).\n\n```sh\necho *not emphasis*\n```\n');
 
 function pick(id: string): void {
   if (isThemeId(id)) applyTheme(id);
@@ -95,6 +99,24 @@ function pick(id: string): void {
         </UiField>
         <UiField check label="Include unmonitored releases" help="A checkbox: the control sits inside its label." v-slot="{ control }">
           <input v-bind="control" v-model="agree" type="checkbox" />
+        </UiField>
+      </div>
+    </section>
+
+    <section aria-labelledby="cat-code">
+      <h2 id="cat-code" class="caps">UiCodeEditor</h2>
+      <div class="cat-grid">
+        <UiField label="compose.yaml" help="YAML: keys, strings, numbers, literals, anchors and ${…} interpolations." v-slot="{ control }">
+          <UiCodeEditor v-bind="control" v-model="yaml" language="yaml" :rows="8" :marks="{ 4: 'w', 9: 'e' }" />
+        </UiField>
+        <UiField label="JSON" v-slot="{ control }">
+          <UiCodeEditor v-bind="control" v-model="json" language="json" :rows="8" />
+        </UiField>
+        <UiField label="Markdown" error="An error from the hub." v-slot="{ control }">
+          <UiCodeEditor v-bind="control" v-model="md" language="markdown" :rows="8" :line-numbers="false" />
+        </UiField>
+        <UiField label="Read-only" help="The committed file of a protected stack." v-slot="{ control }">
+          <UiCodeEditor v-bind="control" :model-value="yaml" language="yaml" readonly :rows="6" />
         </UiField>
       </div>
     </section>

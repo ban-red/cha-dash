@@ -33,7 +33,7 @@ import { glyphFor } from '../model/status';
 import { factLabel, factValue, impactName, relationWords } from '../model/words';
 import type { Action, Incident } from '../model/types';
 import { useLive } from '../stores/live';
-import { canMute, isMarked, mute, unmute } from '../stores/muted';
+import { canMute, isDismissed, isMarked, mute, undismiss, unmute } from '../stores/muted';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
@@ -57,6 +57,13 @@ function toggleHidden() {
     mute(incident);
     ui.toast(`Hidden until it turns critical: ${incident.title}.`, 'ok', 8000, { label: 'Undo', run: () => unmute(incident) });
   }
+}
+
+/** Dismissed from Needs attention until the next sign-in; the Inbox can bring it back. */
+const dismissed = computed(() => !isResolved.value && isDismissed(incident));
+function showAgain() {
+  undismiss(incident);
+  ui.toast('Showing it in Needs attention again.');
 }
 
 const isResolved = computed(() => incident.status === 'resolved');
@@ -253,11 +260,12 @@ async function takeBack(): Promise<void> {
         <p v-if="ackError" class="err" role="alert">{{ ackError }}</p>
       </div>
 
-      <p v-if="sheetName || hideable" class="sheet-link">
+      <p v-if="sheetName || hideable || dismissed" class="sheet-link">
         <UiButton v-if="sheetName" size="sm" @click="ui.openSheet(incident.target)">Open {{ sheetName }}</UiButton>
         <UiButton v-if="hideable" variant="ghost" size="sm" :aria-pressed="marked" @click="toggleHidden">
           {{ marked ? 'Hidden until critical · Show again' : 'Hide until critical' }}
         </UiButton>
+        <UiButton v-if="dismissed && !marked" variant="ghost" size="sm" @click="showAgain">Dismissed until you sign in again · Show again</UiButton>
       </p>
 
       <div v-if="facts.length">

@@ -334,7 +334,7 @@ func (m *Module) runUpdate(ctx context.Context, a *attempt, req stackproto.Updat
 
 	// 5 and 6. Up (what moved is recreated), then the gate.
 	wait, soak := pick(meta.wait, m.wait), pick(meta.soak, m.soak)
-	gateErr := m.upAndGate(ctx, name, p, nil, wait, soak, em)
+	gateErr := m.upAndGate(ctx, name, p, nil, false, wait, soak, em)
 	if gateErr == nil {
 		res.Outcome = stackproto.OutcomeDeployed
 		em.step("Updated and healthy")

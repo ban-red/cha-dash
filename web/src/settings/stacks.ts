@@ -7,6 +7,7 @@
  *   PUT    /api/stacks/{node}/{stack}          {content, revision} → {draft}; 409 conflict / protected
  *   DELETE /api/stacks/{node}/{stack}/draft    discard the draft
  *   GET    /api/stacks/secrets                 names and whether each is set; values never leave the hub
+ *   PUT    /api/stacks/secrets                 {secrets: {name: value}}: many at once, all or nothing
  *   PUT    /api/stacks/secrets/{name}          {value}
  *   DELETE /api/stacks/secrets/{name}
  *
@@ -198,6 +199,7 @@ export async function listSecrets(): Promise<StackSecret[]> {
 }
 
 export const putSecret = (name: string, value: string) => api(`/api/stacks/secrets/${encodeURIComponent(name)}`, { method: 'PUT', body: { value } });
+export const putSecrets = (secrets: Record<string, string>) => api('/api/stacks/secrets', { method: 'PUT', body: { secrets } });
 export const deleteSecret = (name: string) => api(`/api/stacks/secrets/${encodeURIComponent(name)}`, { method: 'DELETE' });
 
 /** The current revision a `409 conflict` carries, at the top level or in `error`. */
@@ -217,7 +219,7 @@ export const targetOf = (node: string, name: string) => `stack:${node}/${name}`;
 
 /** A whole-stack lifecycle action the stack's page offers (plan 16, wave 32a). */
 export interface LifecycleOffer {
-  action: 'stack.update' | 'stack.stop' | 'stack.start' | 'stack.restart' | 'stack.down' | 'stack.remove';
+  action: 'stack.update' | 'stack.stop' | 'stack.start' | 'stack.restart' | 'stack.redeploy' | 'stack.down' | 'stack.remove';
   /** The button's word. */
   text: string;
   tier: Tier;
@@ -229,7 +231,10 @@ export interface LifecycleOffer {
  * The lifecycle buttons for a stack's state: Update (pull its tags and
  * recreate what moved, the file unchanged) while it has containers, Stop while anything runs,
  * Start when it's stopped or down (down deploys its last commit), Restart
- * while it has containers, Take down while it has any, and Remove always.
+ * while it has containers, Force re-deploy while it has any (`stack.redeploy`:
+ * the draft, else the committed file, every image pulled again and every
+ * container recreated, through the gate), Take down while it has any, and
+ * Remove always.
  * None for a stack Cha Dash doesn't manage, or its own.
  */
 export function lifecycleOffers(d: Pick<StackDetail, 'name' | 'managed' | 'protected' | 'status'>): LifecycleOffer[] {
@@ -243,6 +248,7 @@ export function lifecycleOffers(d: Pick<StackDetail, 'name' | 'managed' | 'prote
     out.push({ action: 'stack.start', text: 'Start', tier: 'T1', label: d.status === 'down' ? `Start ${n} (deploys its last commit)` : `Start ${n}` });
   }
   if (has) out.push({ action: 'stack.restart', text: 'Restart', tier: 'T1', label: `Restart ${n}` });
+  if (has) out.push({ action: 'stack.redeploy', text: 'Force re-deploy', tier: 'T2', label: `Force re-deploy ${n} (pull every image, recreate every container)` });
   if (has) out.push({ action: 'stack.down', text: 'Take down', tier: 'T2', label: `Take ${n} down (its volumes stay)` });
   out.push({ action: 'stack.remove', text: 'Remove', tier: 'T3', label: `Remove ${n}` });
   return out;
@@ -322,3 +328,50 @@ export const STARTER = `services:
     ports:
       - "8080:80"
 `;
+
+/** What the bulk editor's text means: the secrets to set, and the lines it can't read. */
+export interface SecretBulk {
+  set: Record<string, string>;
+  errors: { line: number; message: string }[];
+}
+
+/**
+ * Reads the bulk editor: one `name=value` per line, like a .env file. Blank
+ * lines and `#` comments are skipped; `name=` with nothing after it leaves
+ * that secret as it is (values are write-only, so the editor lists names
+ * with empty values). A value is taken as typed, after the first `=`; one
+ * wrapped in matching quotes loses them. The same name twice is an error.
+ */
+export function parseSecretBulk(text: string): SecretBulk {
+  const set: Record<string, string> = {};
+  const errors: SecretBulk['errors'] = [];
+  const seen = new Set<string>();
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const line = i + 1;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('#')) return;
+    const eq = raw.indexOf('=');
+    if (eq < 0) {
+      errors.push({ line, message: 'Write it as name=value.' });
+      return;
+    }
+    const name = raw.slice(0, eq).trim().replace(/^export\s+/, '');
+    let value = raw.slice(eq + 1);
+    if (!SECRET_NAME_RE.test(name)) {
+      errors.push({ line, message: `“${name}” isn’t a valid name: letters, digits and . _ -, starting with a letter or digit; at most 64.` });
+      return;
+    }
+    if (seen.has(name)) {
+      errors.push({ line, message: `${name} is listed twice.` });
+      return;
+    }
+    seen.add(name);
+    if (value.length >= 2 && (value[0] === '"' || value[0] === "'") && value.endsWith(value[0])) value = value.slice(1, -1);
+    if (value) set[name] = value;
+  });
+  return { set, errors };
+}
+
+/** The bulk editor's starting text: every stored name, value left blank. */
+export const secretBulkTemplate = (names: string[]) =>
+  ['# One name=value per line. Leave a value blank to keep what’s stored.', ...names.map((n) => `${n}=`)].join('\n') + '\n';

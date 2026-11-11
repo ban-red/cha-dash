@@ -49,6 +49,7 @@ type attempt struct {
 	running  []Container
 	prevRefs map[string]string // service → digest reference running now
 	hold     []string          // services held on their image
+	force    bool              // a forced re-deploy: pull and recreate everything
 }
 
 func (m *Module) deploy(ctx context.Context, req stackproto.DeployRequest, em emitter) (stackproto.DeployResult, error) {
@@ -62,8 +63,11 @@ func (m *Module) deploy(ctx context.Context, req stackproto.DeployRequest, em em
 		return stackproto.DeployResult{}, err
 	}
 	a.content, a.kind, a.by, a.via, a.ref = req.Content, stackproto.KindDeploy, req.By, req.Via, req.Ref
-	a.source, a.hold = req.Source, req.Hold
+	a.source, a.hold, a.force = req.Source, req.Hold, req.Force
 	a.subject = "Deploy " + a.s.name
+	if a.force {
+		a.subject = "Redeploy " + a.s.name
+	}
 	return m.run(ctx, a, em.withSecrets(a.secrets))
 }
 
@@ -225,17 +229,29 @@ func (m *Module) run(ctx context.Context, a *attempt, em emitter) (stackproto.De
 	if err != nil {
 		return res, err
 	}
+	if a.force {
+		// Marked before keepHeld, so a held service counts as touched and
+		// stays on the image it runs; again after, as keepHeld may plan anew.
+		services = forceAll(services, nil)
+	}
 	if services, err = m.keepHeld(ctx, a.s.name, p, a.running, a.hold, services); err != nil {
 		return res, err
+	}
+	if a.force {
+		services = forceAll(services, a.hold)
 	}
 	if why := m.protectedTouched(services, a.running); why != "" {
 		return res, stackproto.Errorf(stackproto.CodeProtected, "%s", why)
 	}
 	res.Plan = planOf(a.head, a.content != a.prev || !a.hadPrev, services)
 	res.Plan.RootEquivalent = scrubAll(flagged, a.secrets)
+	if a.force {
+		res.Plan.RecreateAll = false // it's asked for, not another Compose's stamp
+	}
 	// The same file is unchanged, unless the stack has no containers at all
-	// (taken down, or never up): then deploying it is how it comes back.
-	if a.hadPrev && a.content == a.prev && len(a.running) > 0 {
+	// (taken down, or never up): then deploying it is how it comes back. A
+	// forced re-deploy goes on regardless.
+	if !a.force && a.hadPrev && a.content == a.prev && len(a.running) > 0 {
 		res.Outcome = stackproto.OutcomeUnchanged
 		res.Reason = "The file is the same as the last commit, so there's nothing to deploy."
 		return done()
@@ -287,7 +303,7 @@ func (m *Module) run(ctx context.Context, a *attempt, em emitter) (stackproto.De
 
 	// 5 and 6. Pull and up, then the gate.
 	wait, soak := pick(meta.wait, m.wait), pick(meta.soak, m.soak)
-	gateErr := m.upAndGate(ctx, a.s.name, p, pulls(services), wait, soak, em)
+	gateErr := m.upAndGate(ctx, a.s.name, p, pulls(services), a.force, wait, soak, em)
 	if gateErr == nil {
 		res.Outcome = stackproto.OutcomeDeployed
 		em.step("Deployed and healthy")
@@ -363,7 +379,7 @@ func (m *Module) rollBack(ctx context.Context, a *attempt, reason string, res *s
 	}
 	prevMeta := metaOf(a.prev)
 	rbSoak := pick(prevMeta.rollbackSoak, m.rollbackSoak)
-	if err := m.upAndGate(ctx, a.s.name, bp, nil, pick(prevMeta.wait, m.wait), rbSoak, em); err != nil {
+	if err := m.upAndGate(ctx, a.s.name, bp, nil, false, pick(prevMeta.wait, m.wait), rbSoak, em); err != nil {
 		res.Outcome = stackproto.OutcomeStuck
 		res.Reason = fmt.Sprintf("%s; and the rollback to %s failed too: %v", reason, short(a.head), err)
 		em.step("Stuck: the rollback failed too")
@@ -550,16 +566,23 @@ func eventLine(em emitter) func(Event) {
 	}
 }
 
-// upAndGate pulls, applies, and holds the result to the gate.
-func (m *Module) upAndGate(ctx context.Context, name string, p *types.Project, pull []string, wait, soak time.Duration, em emitter) error {
+// upAndGate pulls, applies, and holds the result to the gate. recreate
+// recreates every container, changed or not (a forced re-deploy).
+func (m *Module) upAndGate(ctx context.Context, name string, p *types.Project, pull []string, recreate bool, wait, soak time.Duration, em emitter) error {
 	if len(pull) > 0 {
 		em.step("Pull " + strings.Join(pull, ", "))
 		if err := m.docker.Pull(ctx, p, pull, eventLine(em)); err != nil {
 			return fmt.Errorf("pulling failed: %w", err)
 		}
 	}
-	em.step(fmt.Sprintf("Start the services and wait for them (up to %s)", wait))
-	if err := m.docker.Up(ctx, p, wait, eventLine(em)); err != nil {
+	up := m.docker.Up
+	if recreate {
+		up = m.docker.Recreate
+		em.step(fmt.Sprintf("Recreate every container and wait for them (up to %s)", wait))
+	} else {
+		em.step(fmt.Sprintf("Start the services and wait for them (up to %s)", wait))
+	}
+	if err := up(ctx, p, wait, eventLine(em)); err != nil {
 		return fmt.Errorf("up --wait failed: %w", err)
 	}
 	return m.soakCheck(ctx, name, soak, em)

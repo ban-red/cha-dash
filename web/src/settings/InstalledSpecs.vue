@@ -29,6 +29,7 @@ import { useUi } from '../stores/ui';
 import Glyph from '../ui/marks/Glyph.vue';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
+import UiCodeEditor from '../ui/CodeEditor.vue';
 
 interface Summary {
   id: string;
@@ -199,17 +200,15 @@ async function remove(s: Installed): Promise<void> {
         <input ref="picker" class="sr" type="file" accept=".yaml,.yml,text/yaml,application/yaml,text/plain" tabindex="-1" aria-hidden="true" @change="onPick" />
       </div>
       <UiField :id="`${uid}-yaml`" label="Spec YAML" v-slot="{ control }">
-        <textarea
+        <UiCodeEditor
           v-bind="control"
-          :value="yaml"
-          rows="10"
+          :model-value="yaml"
+          language="yaml"
+          :rows="10"
           placeholder="apiVersion: chadash/v1beta1&#10;kind: Integration&#10;…"
-          spellcheck="false"
-          autocapitalize="off"
-          autocomplete="off"
           :disabled="busy"
-          @input="edited(($event.target as HTMLTextAreaElement).value)"
-        ></textarea>
+          @update:model-value="edited"
+        />
       </UiField>
       <UiField :id="`${uid}-src`" label="Where it came from" help="Optional: a link or a note, kept with the spec." v-slot="{ control }">
         <input v-bind="control" v-model="source" type="text" maxlength="512" autocomplete="off" spellcheck="false" :disabled="busy" />

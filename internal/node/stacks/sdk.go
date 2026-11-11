@@ -215,10 +215,14 @@ func (d *SDK) Containers(ctx context.Context, project string) ([]Container, erro
 }
 
 func upOptions(p *types.Project, wait time.Duration) api.UpOptions {
+	return upOptionsWith(p, wait, api.RecreateDiverged)
+}
+
+func upOptionsWith(p *types.Project, wait time.Duration, recreate string) api.UpOptions {
 	return api.UpOptions{
 		Create: api.CreateOptions{
-			Recreate:             api.RecreateDiverged,
-			RecreateDependencies: api.RecreateDiverged,
+			Recreate:             recreate,
+			RecreateDependencies: recreate,
 			RemoveOrphans:        true, // for an owned stack, the file is the whole truth
 			QuietPull:            true,
 		},
@@ -272,6 +276,15 @@ func (d *SDK) Up(ctx context.Context, p *types.Project, wait time.Duration, prog
 		return err
 	}
 	return d.loginError(p, nil, svc.Up(ctx, p, upOptions(p, wait)))
+}
+
+// Recreate implements Docker.
+func (d *SDK) Recreate(ctx context.Context, p *types.Project, wait time.Duration, progress func(Event)) error {
+	svc, err := d.service(progress, false)
+	if err != nil {
+		return err
+	}
+	return d.loginError(p, nil, svc.Up(ctx, p, upOptionsWith(p, wait, api.RecreateForce)))
 }
 
 // Down implements Docker.

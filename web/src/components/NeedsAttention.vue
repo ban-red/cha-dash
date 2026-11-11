@@ -14,13 +14,13 @@ import { series } from '../model/graph';
 import { incidentKicker } from '../model/inbox';
 import type { Incident } from '../model/types';
 import { useLive } from '../stores/live';
-import { canMute, isMuted, mute, unmute } from '../stores/muted';
+import { canDismiss, canMute, dismiss, isHiddenNow, mute, undismiss, unmute } from '../stores/muted';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
 
 const live = useLive();
 const ui = useUi();
-const all = computed(() => live.problems.value.filter((i) => !isMuted(i)));
+const all = computed(() => live.problems.value.filter((i) => !isHiddenNow(i)));
 /** Down first, so the first few are the worst; the rest wait behind "Show all". */
 const LIMIT = 3;
 const expanded = ref(false);
@@ -84,10 +84,15 @@ function onLeave(el: Element, done: () => void) {
   const node = el as HTMLElement;
   animateHeight(node, node.scrollHeight, 0, done, () => undefined);
 }
-/** Hide a warning until it turns critical; the toast can take it back. */
+/** Hide a warning for good (until it turns critical); the toast can take it back. */
 function hide(i: Incident) {
   mute(i);
-  ui.toast(`Hidden until it turns critical: ${i.title}.`, 'ok', 8000, { label: 'Undo', run: () => unmute(i) });
+  ui.toast(`Hidden for good, unless it turns critical: ${i.title}.`, 'ok', 8000, { label: 'Undo', run: () => unmute(i) });
+}
+/** Dismiss anything until the next sign-in; the Inbox still has it. */
+function dismissNow(i: Incident) {
+  dismiss(i);
+  ui.toast(`Dismissed until you sign in again: ${i.title}. The Inbox still has it.`, 'ok', 8000, { label: 'Undo', run: () => undismiss(i) });
 }
 const fixState = (id: string) => live.fixes[id]?.state;
 /** What the task working on it is doing now, else the incident's phase. */
@@ -147,7 +152,8 @@ function workingWords(i: Incident): string {
               {{ i.suggested.label }} <span class="tier">{{ i.suggested.tier }}</span>
             </UiButton>
             <span v-else-if="fixState(i.id) === 'accepted'" class="working"><Glyph kind="prog" label="in progress" />Working · {{ workingWords(i) }}</span>
-            <UiButton v-if="canMute(i)" variant="ghost" title="Hide this warning until it turns critical" @click="hide(i)">Hide</UiButton>
+            <UiButton v-if="canDismiss(i)" variant="ghost" title="Hide it from Needs attention until you sign in again" @click="dismissNow(i)">Dismiss</UiButton>
+            <UiButton v-if="canMute(i)" variant="ghost" title="Hide this warning on this device for good; it comes back only if it turns critical" @click="hide(i)">Hide for good</UiButton>
           </div>
         </article>
       </TransitionGroup>

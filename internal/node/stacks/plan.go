@@ -2,6 +2,7 @@ package stacks
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -91,6 +92,24 @@ func summary(services []stackproto.ServicePlan) string {
 		return "no service changes"
 	}
 	return strings.Join(parts, ", ")
+}
+
+// forceAll is a forced re-deploy's plan: every service in the file is
+// recreated, and its image pulled again, except a held one's (keepHeld
+// keeps it on the image it runs). Services leaving the file are removed as
+// in any deploy.
+func forceAll(services []stackproto.ServicePlan, hold []string) []stackproto.ServicePlan {
+	out := make([]stackproto.ServicePlan, len(services))
+	for i, sp := range services {
+		if sp.Action != stackproto.ActionRemove {
+			if sp.Action == stackproto.ActionUnchanged {
+				sp.Action, sp.Reason = stackproto.ActionRecreate, "forced re-deploy"
+			}
+			sp.Pull = !slices.Contains(hold, sp.Name)
+		}
+		out[i] = sp
+	}
+	return out
 }
 
 // pulls lists the services whose images a deploy pulls.

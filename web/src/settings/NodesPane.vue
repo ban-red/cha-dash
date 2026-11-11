@@ -33,6 +33,7 @@ import { useLive } from '../stores/live';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
 import JoinTokens from './JoinTokens.vue';
+import LocalDocker from './LocalDocker.vue';
 import PendingNode from './PendingNode.vue';
 import { grantsOf, type HubNode, type JoinToken } from './nodes';
 
@@ -278,6 +279,8 @@ const active = computed(() => nodes.value.filter((n) => n.state === 'approved'))
       </li>
     </ul>
   </section>
+
+  <LocalDocker />
 
   <JoinTokens v-if="status === 'ready'" :tokens="tokens" @changed="changed" />
 

@@ -1,0 +1,182 @@
+/* UiCodeEditor (CodeEditor.vue). Loads with the first chunk that uses it.
+   The textarea and the highlight layer must match to the pixel: same font,
+   size, line height, padding, tab size and no wrapping. Token colours change
+   colour only, never weight or width, so the caret stays on its glyph. */
+
+.ce {
+  --ce-pad-y: 10px;
+  --ce-pad-x: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.ce-box {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  border: var(--hairline) solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+  font: var(--weight-regular) var(--type-small) / 1.6 var(--font-num);
+  font-variant-ligatures: none;
+  font-feature-settings: normal;
+  letter-spacing: 0;
+  word-spacing: normal;
+  tab-size: 2;
+}
+.ce-box:hover:not(:focus-within) {
+  border-color: color-mix(in oklch, var(--text) 22%, transparent);
+}
+.ce-box:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.ce-bad .ce-box {
+  border-color: color-mix(in oklch, var(--down) 60%, var(--line-2));
+}
+.ce:not(.ce-nums) .ce-box {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ce-gutter {
+  position: relative;
+  min-width: calc(var(--ce-digits, 2) * 1ch + 14px);
+  overflow: hidden;
+  border-right: var(--hairline) solid var(--line);
+  color: var(--text-3);
+  text-align: right;
+  user-select: none;
+}
+.ce-gutter .ce-win {
+  display: flex;
+  flex-direction: column;
+  padding: var(--ce-pad-y) 6px var(--ce-pad-y) 8px;
+}
+.ce-gutter .e {
+  color: var(--down-text);
+}
+.ce-gutter .w {
+  color: var(--attention-text);
+}
+
+.ce-body {
+  position: relative;
+  min-width: 0;
+}
+.ce-hl {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  font: inherit;
+  white-space: pre;
+  color: var(--text);
+}
+.ce-hl .ce-win {
+  display: block;
+  padding: var(--ce-pad-y) var(--ce-pad-x);
+  font: inherit;
+  will-change: transform;
+}
+.ce-l {
+  display: block;
+  height: 1.6em;
+}
+/* .field textarea (ui.css) styles plain textareas; this one is the editor's. */
+.ce .ce-ta {
+  display: block;
+  position: relative;
+  width: 100%;
+  /* The textarea sets the editor's height; a feature's class on it can set --ce-height. */
+  height: var(--ce-height, calc(var(--ce-rows, 10) * 1.6em + 2 * var(--ce-pad-y)));
+  min-height: 0;
+  margin: 0;
+  padding: var(--ce-pad-y) var(--ce-pad-x);
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  tab-size: inherit;
+  white-space: pre;
+  overflow: auto;
+  color: transparent;
+  caret-color: var(--text);
+}
+.ce .ce-ta::placeholder {
+  color: var(--text-3);
+}
+.ce .ce-ta::selection {
+  color: transparent;
+  background: color-mix(in oklch, var(--accent) 34%, transparent);
+}
+.ce-ro .ce-hl {
+  opacity: 0.85;
+}
+.ce .ce-ta:disabled {
+  cursor: not-allowed;
+}
+
+.ce-keys {
+  font-size: var(--type-caption);
+  color: var(--text-3);
+}
+.ce-keys kbd {
+  font: inherit;
+  font-family: var(--font-num);
+}
+
+/* Tokens: semantic text colours only, so every theme reads. */
+.t-k,
+.t-h,
+.t-l {
+  color: var(--accent-text);
+}
+.t-s,
+.t-code,
+.t-a {
+  color: var(--maint-text);
+}
+.t-n,
+.t-b,
+.t-li,
+.t-st {
+  color: var(--attention-text);
+}
+.t-c,
+.t-p,
+.t-m {
+  color: var(--text-3);
+}
+.t-e {
+  color: var(--text-2);
+  font-style: italic;
+}
+.t-a,
+.t-l {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.t-a {
+  text-decoration-style: dotted;
+}
+.t-v {
+  color: var(--attention-text);
+  background: var(--attention-bg);
+  border-radius: var(--radius-xs);
+}
+
+/* High contrast: the system colours the textarea's own text; no overlay. */
+@media (forced-colors: active) {
+  .ce-hl {
+    display: none;
+  }
+  .ce .ce-ta {
+    color: CanvasText;
+  }
+}

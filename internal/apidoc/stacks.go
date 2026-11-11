@@ -43,6 +43,9 @@ type (
 	secretValue struct {
 		Value *string `json:"value"`
 	}
+	secretBulk struct {
+		Secrets map[string]string `json:"secrets"`
+	}
 	draftRequest struct {
 		Content  string `json:"content"`
 		Revision int64  `json:"revision"`
@@ -129,6 +132,7 @@ func init() {
 	add("stacks", map[string]Op{
 		"GET /api/stacks":                             {Summary: "Every node's stacks and their status.", Resp: stackList{}},
 		"GET /api/stacks/secrets":                     {Summary: "The names of the stack secrets (never their values).", Resp: secretList{}},
+		"PUT /api/stacks/secrets":                     {Summary: "Set many stack secrets at once. Every name and value is checked before any is written.", Body: secretBulk{}},
 		"PUT /api/stacks/secrets/{name}":              {Summary: "Set a stack secret.", Body: secretValue{}},
 		"DELETE /api/stacks/secrets/{name}":           {Summary: "Remove a stack secret."},
 		"GET /api/stacks/{node}/{stack}":              {Summary: "A stack: its compose file, draft, history and services.", Resp: &stacks.StackDetail{}},
