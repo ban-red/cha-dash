@@ -43,6 +43,8 @@ export interface BoardOptions {
   /** Resolves with the graph once it arrives (or undefined after a timeout). */
   waitForGraph: () => Promise<GraphDoc | undefined>;
   now?: () => number;
+  /** The Demo Home: its default board leads with an Intro section. */
+  demo?: () => boolean;
 }
 
 /** The board as the last-known snapshot keeps it. */
@@ -134,7 +136,7 @@ export function createBoardStore(opts: BoardOptions) {
       const pick = (id && state.boards.find((b) => b.id === id)) || state.boards[0];
       if (!pick) {
         // No board on the hub yet: show the default, unsaved.
-        board.value = defaultBoard(await opts.waitForGraph(), (opts.now ?? Date.now)());
+        board.value = defaultBoard(await opts.waitForGraph(), (opts.now ?? Date.now)(), { intro: opts.demo?.() ?? false });
         tiles.value = EMPTY_TILES;
         state.unsaved = true;
         state.lastKnown = false;
@@ -173,7 +175,7 @@ export function createBoardStore(opts: BoardOptions) {
         return;
       } catch {
         // A newer or damaged document: show the default, and don't overwrite theirs.
-        board.value = defaultBoard(await opts.waitForGraph(), (opts.now ?? Date.now)());
+        board.value = defaultBoard(await opts.waitForGraph(), (opts.now ?? Date.now)(), { intro: opts.demo?.() ?? false });
         state.unsaved = true;
         return;
       }
@@ -182,7 +184,7 @@ export function createBoardStore(opts: BoardOptions) {
   }
 
   async function createDefault(): Promise<void> {
-    const b = defaultBoard(await opts.waitForGraph(), (opts.now ?? Date.now)());
+    const b = defaultBoard(await opts.waitForGraph(), (opts.now ?? Date.now)(), { intro: opts.demo?.() ?? false });
     board.value = b;
     try {
       const res = await put(b);

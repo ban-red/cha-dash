@@ -3,8 +3,10 @@
  * `layout: null` for a new board; the SPA builds this with @chadash/layout
  * and PUTs it back (see stores/board.ts).
  *
- * Desktop, 12 columns:
+ * Bento: the sections pack together, a later one filling a gap beside an
+ * earlier one. Desktop, 12 columns, in order:
  *
+ *   Intro (4)           the Demo Home only: the family's calendar for the week
  *   Home (4)            │ Infrastructure (8)
  *   cameras    large    │ fleet large · OPNsense wide · backups · containers
  *   Home Asst. wide     │ host wide · Traefik · Uptime Kuma
@@ -18,6 +20,9 @@
  *
  * Without a graph (realtime not up yet) it falls back to the singleton
  * widgets, so the first paint is never empty.
+ *
+ * `intro` (the Demo Home) leads with an Intro section: the calendars' events
+ * for the week, so a visitor sees what the scripted day holds.
  */
 import { createBoard, type Board, type ItemInput, type SectionInput, type SizeId } from '@chadash/layout';
 import { DOWNLOAD_CLIENTS, WIDGETS, itemId } from './widgets';
@@ -30,11 +35,20 @@ function item(type: string, target?: string, size?: SizeId): ItemInput {
   return { id: itemId(type, target), type, size: size ?? w.size, supportedSizes: w.sizes };
 }
 
-export function defaultBoard(g: GraphDoc | undefined, nowMs = Date.now()): Board {
+export interface DefaultBoardOptions {
+  /** Lead with an Intro section: the calendars' events (the Demo Home). */
+  intro?: boolean;
+}
+
+export function defaultBoard(g: GraphDoc | undefined, nowMs = Date.now(), opts: DefaultBoardOptions = {}): Board {
   const has = (id: string) => Boolean(resolve(g, id));
   const kinds = new Set(resources(g).map((r) => r.kind));
   const any = !g; // no graph: show every singleton
   const sections: SectionInput[] = [];
+
+  if (opts.intro && (any || kinds.has('calendar'))) {
+    sections.push({ id: 'intro', title: 'Intro', span: 4, items: [item('agenda', undefined, 'panel')] });
+  }
 
   const home: ItemInput[] = [];
   if (any || kinds.has('camera')) home.push(item('cameras'));
@@ -63,5 +77,5 @@ export function defaultBoard(g: GraphDoc | undefined, nowMs = Date.now()): Board
   const activity = kinds.has('weather') ? [item('weather'), item('clock'), item('incidents', undefined, 'wide')] : [item('incidents')];
   sections.push({ id: 'activity', title: 'Activity', span: 4, items: activity });
 
-  return createBoard({ sections });
+  return createBoard({ sections, flow: 'bento' });
 }

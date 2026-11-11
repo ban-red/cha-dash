@@ -12,6 +12,22 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 describe('default layout', () => {
   const now = Date.parse(withIncidents.now);
 
+  it('packs the sections as Bento, and leads the Demo Home with the week’s calendar', () => {
+    const g = docs(withIncidents).graph;
+    expect(defaultBoard(g, now).flow).toBe('bento');
+    expect(defaultBoard(undefined, now).flow).toBe('bento');
+    expect(defaultBoard(g, now).sections[0]!.id).toBe('home'); // a real hub: no Intro
+    const demo = defaultBoard(g, now, { intro: true });
+    expect(checkInvariants(demo)).toEqual([]);
+    expect(demo.sections[0]).toMatchObject({ id: 'intro', title: 'Intro', span: 4 });
+    expect(demo.sections[0]!.items.map((i) => [i.id, i.size])).toEqual([['agenda', 'panel']]);
+    expect(demo.sections.slice(1).map((s) => s.id)).toEqual(['home', 'infra', 'media', 'activity']);
+    // No calendars, no Intro.
+    const bare = docs(withIncidents).graph;
+    for (const [id, r] of Object.entries(bare.resources)) if (r.kind === 'calendar') delete bare.resources[id];
+    expect(defaultBoard(bare, now, { intro: true }).sections[0]!.id).toBe('home');
+  });
+
   it('builds the Demo Home board with valid, supported sizes', () => {
     const board = defaultBoard(docs(withIncidents).graph, now);
     expect(checkInvariants(board)).toEqual([]);
@@ -123,6 +139,23 @@ describe('board store', () => {
     await store.load();
     expect(store.state.revision).toBe(7);
     expect(toDocument(store.board.value!)).toEqual(stored);
+  });
+
+  it('gives the Demo Home’s new board its Intro, and a real hub’s none', async () => {
+    for (const demo of [true, false]) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url === '/api/boards') return json(200, { boards: [{ id: 'home', name: 'Home' }] });
+          if (init?.method === 'PUT') return json(200, { revision: 1 });
+          return json(200, { revision: 0, format_version: LAYOUT_VERSION, layout: null });
+        }),
+      );
+      const store = createBoardStore({ waitForGraph, now: () => Date.parse(withIncidents.now), demo: () => demo });
+      await store.load();
+      expect(store.board.value!.sections[0]!.id, String(demo)).toBe(demo ? 'intro' : 'home');
+      expect(store.board.value!.flow).toBe('bento');
+    }
   });
 
   it('takes the other writer’s layout on 409', async () => {

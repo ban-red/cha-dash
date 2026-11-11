@@ -80,7 +80,7 @@ function waitForGraph(): Promise<GraphDoc | undefined> {
     }, 6000);
   });
 }
-const board = createBoardStore({ waitForGraph, now: () => live.now.value });
+const board = createBoardStore({ waitForGraph, now: () => live.now.value, demo: () => live.demo.value });
 provideBoard(board);
 provideDiscovery(createDiscovery(live, board, () => ui.can.value.editBoards));
 

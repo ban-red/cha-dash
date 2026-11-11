@@ -113,14 +113,14 @@ const live = createLive({
 const ui = createUi(live, { readOnly: true, role: () => 'household' });
 provideLive(live);
 provideUi(ui);
-const store = createBoardStore({ waitForGraph: async () => live.graph.value, now: () => live.now.value });
+const store = createBoardStore({ waitForGraph: async () => live.graph.value, now: () => live.now.value, demo: () => live.demo.value });
 provideBoard(store);
 /** A board whose layout was never saved: the default, from the graph when it first arrives. */
 const fallback = shallowRef<Board | undefined>();
 watch(
   () => live.graph.value,
   (g: GraphDoc | undefined) => {
-    if (g && !fallback.value && !store.board.value) fallback.value = defaultBoard(g, live.now.value);
+    if (g && !fallback.value && !store.board.value) fallback.value = defaultBoard(g, live.now.value, { intro: live.demo.value });
   },
 );
 const shown = computed<Board | undefined>(() => store.board.value ?? (phase.value === 'ready' ? fallback.value : undefined));

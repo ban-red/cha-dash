@@ -27,7 +27,8 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const start = () => defaultBoard(docs(withIncidents).graph, Date.parse(withIncidents.now));
+// The default is Bento; these start from Sections and choose.
+const start = () => setFlow(defaultBoard(docs(withIncidents).graph, Date.parse(withIncidents.now)), 'sections');
 const css = (w: VueWrapper | ReturnType<VueWrapper['find']>) => (w.element as HTMLElement).style;
 const rows = (a: { track: number; tracks: number }) => `${a.track + 1} / span ${a.tracks}`;
 

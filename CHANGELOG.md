@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **New boards start as Bento,** their sections packed together to fill the gaps, instead of in bands. The Demo Home's board also leads with an Intro section: the family's calendar for the week. Press Reset in the Demo banner to get it on an existing demo.
 - **Docker has its own group in Settings,** after Connect: Stacks, Nodes and Updates.
 - **The Demo Home's token repair is on Prowlarr now,** not Plex: "Prowlarr rejected its API key" from 13:27 to 18:00. Plex plays live all day, with a lunchtime audience as well as the evening one.
 - **Hide for good** is the new name for Hide on a Needs attention warning. As before, it hides the warning on this device until it turns critical.
