@@ -49,7 +49,7 @@ describe('below admin', () => {
     const hub = fakeFetch({});
     const h = as('viewer');
     h.mountIn(InboxSheet);
-    h.ui.openInbox('plex-token-revoked');
+    h.ui.openInbox('prowlarr-key-revoked');
     await settle();
     const item = document.querySelector('.ib.open')!;
     expect([...item.querySelectorAll('button')].some((b) => b.textContent?.includes('Reconnect'))).toBe(false);

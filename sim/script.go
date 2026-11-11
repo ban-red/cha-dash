@@ -19,7 +19,7 @@ const (
 	ScenarioBackupFailed Scenario = "backup-failed"         // homeassistant's nightly backup fails
 	ScenarioPBSFilling   Scenario = "pbs-datastore-filling" // PBS datastore crosses 90%
 	ScenarioHostMemory   Scenario = "host-memory-pressure"  // stork runs out of memory
-	ScenarioPlexToken    Scenario = "plex-token-revoked"    // Plex answers 401 (a repair)
+	ScenarioProwlarrKey  Scenario = "prowlarr-key-revoked"  // Prowlarr answers 401 (a repair)
 	ScenarioKarakeepAPI  Scenario = "karakeep-api-changed"  // Karakeep's stats endpoint 404s after an update (a repair)
 	ScenarioQbitOOM      Scenario = "qbittorrent-oom"       // qBittorrent is OOM-killed and restarted
 
@@ -93,7 +93,7 @@ func DefaultScript() Script {
 		{Scenario: ScenarioSpeedtestSlow, Open: Offset(9*time.Hour + 40*time.Minute), Fix: Offset(16*time.Hour + 10*time.Minute)},
 		{Scenario: ScenarioGuestError, ID: "proxmox-aviary.guest.221", Open: Offset(11*time.Hour + 20*time.Minute), Fix: Offset(18*time.Hour + 5*time.Minute)},
 		{Scenario: ScenarioUnraidAPI, ID: "unraid-magpie.repair", Open: Offset(12*time.Hour + 5*time.Minute), Fix: Offset(16*time.Hour + 40*time.Minute)},
-		{Scenario: ScenarioPlexToken, Open: Offset(13*time.Hour + 27*time.Minute), Fix: Offset(18 * time.Hour)},
+		{Scenario: ScenarioProwlarrKey, Open: Offset(13*time.Hour + 27*time.Minute), Fix: Offset(18 * time.Hour)},
 		{Scenario: ScenarioHostMemory, Open: Offset(13*time.Hour + 30*time.Minute), Fix: Offset(17 * time.Hour)},
 		{Scenario: ScenarioQbitOOM, Open: Offset(14*time.Hour + 3*time.Minute), Fix: Offset(20 * time.Hour)},
 	}
@@ -155,6 +155,10 @@ type instance struct {
 	impl scenario
 	open time.Time
 	fix  time.Time // zero: not fixed (yet)
+	// pressed: the fix is someone pressing the suggested action (Fix), not
+	// the script's. A scenario may settle sooner for it: the person is
+	// right there, saving the settings.
+	pressed bool
 }
 
 func (in *instance) fixed(t time.Time) bool { return !in.fix.IsZero() && !t.Before(in.fix) }
@@ -184,7 +188,7 @@ var scenarios = map[Scenario]scenario{
 	ScenarioBackupFailed:           backupFailed{},
 	ScenarioPBSFilling:             pbsFilling{},
 	ScenarioHostMemory:             hostMemory{},
-	ScenarioPlexToken:              plexToken{},
+	ScenarioProwlarrKey:            prowlarrKey{},
 	ScenarioKarakeepAPI:            karakeepAPI{},
 	ScenarioQbitOOM:                qbitOOM{},
 	ScenarioNetworkUnreachable:     backupUnreachable{job: "pve:wren/backup/daily"},

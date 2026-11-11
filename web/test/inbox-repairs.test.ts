@@ -41,7 +41,7 @@ describe('grouping by status', () => {
       'host-memory-pressure',
       'karakeep-api-changed',
       'unraid-magpie.repair',
-      'plex-token-revoked',
+      'prowlarr-key-revoked',
     ]);
     // qBittorrent's phase is "restarting"; the hints are standing advice, in their own group.
     expect(g.fixing.map((i) => i.id)).toEqual(['qbittorrent-oom']);
@@ -51,12 +51,12 @@ describe('grouping by status', () => {
 
   it('counts an accepted fix as being fixed, and resolved as resolved', () => {
     const inbox = inboxDoc(withIncidents);
-    inbox.incidents['plex-token-revoked']!.status = 'resolved';
-    inbox.incidents['plex-token-revoked']!.resolved_at = '2026-10-03T14:00:00Z';
+    inbox.incidents['prowlarr-key-revoked']!.status = 'resolved';
+    inbox.incidents['prowlarr-key-revoked']!.resolved_at = '2026-10-03T14:00:00Z';
     const g = groupInbox(inbox, { 'backup-failed': { state: 'accepted' } });
     expect(g.fixing.map((i) => i.id)).toEqual(['backup-failed', 'qbittorrent-oom']);
     expect(g.hints).toHaveLength(4);
-    expect(g.resolved.map((i) => i.id)).toEqual(['plex-token-revoked']);
+    expect(g.resolved.map((i) => i.id)).toEqual(['prowlarr-key-revoked']);
     // Info with nothing working on it is a hint, not "being fixed"; in a fixing phase it's settling.
     const info = { ...inbox.incidents['backup-failed']!, severity: 'info', phase: 'open' } as Incident;
     expect(isBeingFixed(info)).toBe(false);
@@ -67,15 +67,15 @@ describe('grouping by status', () => {
 });
 
 describe('repairs', () => {
-  const plex = () => structuredClone(inboxDoc(withIncidents).incidents['plex-token-revoked']!);
+  const prowlarr = () => structuredClone(inboxDoc(withIncidents).incidents['prowlarr-key-revoked']!);
 
   it('know where Reconnect goes: the instance, and the field that failed', () => {
     // The Demo Home's repairs carry the hub's facts: instance, field, status.
-    expect(repairTarget(plex())).toEqual({ ref: 'plex', field: 'token', reason: 'auth' });
-    expect(repairTarget({ ...plex(), facts: { status: 401 } })).toEqual({ ref: 'plex', reason: 'auth' });
-    const real = { ...plex(), target: 'integration:01HZY', facts: { field: 'token', status: 401 } };
+    expect(repairTarget(prowlarr())).toEqual({ ref: 'prowlarr', field: 'api_key', reason: 'auth' });
+    expect(repairTarget({ ...prowlarr(), facts: { status: 401 } })).toEqual({ ref: 'prowlarr', reason: 'auth' });
+    const real = { ...prowlarr(), target: 'integration:01HZY', facts: { field: 'token', status: 401 } };
     expect(repairTarget(real)).toEqual({ ref: '01HZY', field: 'token', reason: 'auth' });
-    const viaFacts = { ...plex(), facts: { instance: 'abc' }, phase: 'api-changed' };
+    const viaFacts = { ...prowlarr(), facts: { instance: 'abc' }, phase: 'api-changed' };
     expect(repairTarget(viaFacts)).toEqual({ ref: 'abc' });
     const list = [
       { id: 'a1', integration: 'plex', name: 'Plex', status: 'repair' },
@@ -95,18 +95,18 @@ describe('repairs', () => {
   it('offer Reconnect in the Inbox, which opens the integration’s settings on the failing field', async () => {
     const h = harness(docs(withIncidents));
     h.mountIn(InboxSheet);
-    h.ui.openInbox('plex-token-revoked');
+    h.ui.openInbox('prowlarr-key-revoked');
     await flushPromises();
     await nextTick();
-    const item = [...document.body.querySelectorAll('.ib')].find((el) => el.querySelector('.ib-title')?.textContent === 'Plex rejected its token')!;
+    const item = [...document.body.querySelectorAll('.ib')].find((el) => el.querySelector('.ib-title')?.textContent === 'Prowlarr rejected its API key')!;
     expect(item.querySelector('.when')!.textContent).toContain('Repair');
     const reconnect = [...item.querySelectorAll<HTMLButtonElement>('.btn')].find((b) => b.textContent?.startsWith('Reconnect'))!;
     expect(reconnect.classList.contains('primary')).toBe(true);
     reconnect.click();
     expect(h.ui.state.inboxOpen).toBe(false);
-    expect(route.value.path).toBe('/settings/integrations/plex');
-    expect(route.value.query).toEqual({ field: 'token', reason: 'auth' });
-    expect(resolve(route.value)).toEqual({ name: 'settings', pane: 'integrations', id: 'plex' });
+    expect(route.value.path).toBe('/settings/integrations/prowlarr');
+    expect(route.value.query).toEqual({ field: 'api_key', reason: 'auth' });
+    expect(resolve(route.value)).toEqual({ name: 'settings', pane: 'integrations', id: 'prowlarr' });
   });
 
   it('show a quick Reconnect while collapsed, and the demo action only in demo mode', async () => {

@@ -809,8 +809,9 @@ func (b *builder) magpie() {
 	}
 
 	// App statistics, read through each app's integration.
+	// Plex: a film or a show over lunch (Saturday), and the evening's bump.
 	b.count("app:plex", "streams", "integration:plex", 0, 10, [2]float64{0, 3}, func(e *eval, m *metricSpec, t time.Time) float64 {
-		return 2.2*eveningMedia(t) + 0.6*e.s.rng.smooth(m.hk, t, 25*time.Minute) - 0.3
+		return 1.7*bump(t, 13, 4.5) + 2.2*eveningMedia(t) + 0.6*e.s.rng.smooth(m.hk, t, 25*time.Minute) - 0.3
 	})
 	// The kids' shows are on Jellyfin, mostly late afternoon.
 	b.count("app:jellyfin", "streams", "integration:jellyfin", 0, 10, [2]float64{0, 3}, func(e *eval, m *metricSpec, t time.Time) float64 {

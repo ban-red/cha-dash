@@ -34,7 +34,7 @@ describe('the last-known snapshot in IndexedDB', () => {
     expect(s.savedAt).toBe(1_000);
     expect(s.user).toEqual(USER);
     expect(Object.keys(s.graph!.resources)).toHaveLength(Object.keys(d.graph.resources).length);
-    expect(s.inbox!.incidents['plex-token-revoked']!.title).toBe('Plex rejected its token');
+    expect(s.inbox!.incidents['prowlarr-key-revoked']!.title).toBe('Prowlarr rejected its API key');
     expect(s.metrics!.series).toEqual(d.metrics.series);
     expect(s.board).toEqual(board);
     expect([s.timeZone, s.clockOffset, s.demo]).toEqual(['UTC', -5, true]);
@@ -157,7 +157,7 @@ describe('keeping the snapshot fresh', () => {
     const s = (await loadSnapshot())!;
     expect(s.user).toEqual(USER);
     expect(Object.keys(s.graph!.resources).length).toBeGreaterThan(100);
-    expect(s.inbox!.incidents['plex-token-revoked']).toBeDefined();
+    expect(s.inbox!.incidents['prowlarr-key-revoked']).toBeDefined();
     stop();
 
     await clearSnapshot();

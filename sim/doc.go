@@ -16,7 +16,7 @@
 //	s, err := sim.New(1)              // seed 1, default script, starts 2026-10-03 00:00 UTC
 //	st := s.Snapshot()                // full state, sorted, with sparkline history
 //	events := s.Advance(time.Minute)  // everything that changed, in order
-//	events, err = s.Fix("plex-token-revoked") // press the incident's suggested action
+//	events, err = s.Fix("prowlarr-key-revoked") // press the incident's suggested action
 //
 // Everything is a pure function of (seed, script, fixes, time): randomness is
 // counter-based hashing, not a stateful generator, so the same seed always

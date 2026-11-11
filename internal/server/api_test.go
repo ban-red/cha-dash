@@ -111,7 +111,7 @@ func TestDemoEndpoints(t *testing.T) {
 		t.Fatalf("demo info = %v", m)
 	}
 	// Fixes run on the engine; the demo's own fix endpoint is gone.
-	if resp := e.request(t, c, "POST", "/api/demo/incidents/plex-token-revoked/fix", nil, nil); resp.StatusCode != http.StatusNotFound {
+	if resp := e.request(t, c, "POST", "/api/demo/incidents/prowlarr-key-revoked/fix", nil, nil); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("the removed fix endpoint: %d", resp.StatusCode)
 	}
 }

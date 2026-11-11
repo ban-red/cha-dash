@@ -53,7 +53,7 @@ describe('Inbox sheet', () => {
       'stork is running out of memory',
       "Karakeep's API changed",
       "Unraid's API changed",
-      'Plex rejected its token',
+      'Prowlarr rejected its API key',
     ]);
     expect(titles.slice(11)).toEqual([
       'qBittorrent ran out of memory',

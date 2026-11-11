@@ -375,22 +375,29 @@ func (guestError) adjust(_ *Sim, _ *instance, _ *metricSpec, _ time.Time, v floa
 // integration refuses (an authorization bug lets any key change settings).
 // It reads nothing else meanwhile, so magpie's tiles keep their values as
 // of the moment it stopped. The Demo Home shows it as an afternoon episode
-// so the rest of the day's Unraid data is live. A fix is the owner updating
-// the API: the integration reconnects at its next retry.
+// so the rest of the day's Unraid data is live. The script's fix is the
+// owner updating the API: the integration reconnects at its next retry.
+// Pressing the fix (Open the integration) is updating and then saving the
+// integration's settings, which reconnects at once.
 type unraidAPI struct{}
 
 const (
 	urInt   = unraidSrc
 	urRetry = 5 * time.Minute
+	urSave  = 15 * time.Second // a pressed fix: settings saved, reconnected
 	urMsg   = "The Unraid API is version 4.37.2. Cha Dash needs 4.37.4 or later, which fixes an authorization bug: on older versions any API key, even a read-only one, can change settings. Update Unraid, or install the latest Unraid Connect plugin, to get API 4.37.4 or later; Cha Dash reconnects on its own."
 )
 
 func (unraidAPI) lead() time.Duration { return 0 }
 
-// horizon is the first retry after the fix.
+// horizon is the first retry after the script's fix, or a moment after a
+// pressed one.
 func (unraidAPI) horizon(in *instance) time.Time {
 	if in.fix.IsZero() {
 		return time.Time{}
+	}
+	if in.pressed {
+		return in.fix.Add(urSave)
 	}
 	return in.open.Add((in.fix.Sub(in.open)/urRetry + 1) * urRetry)
 }
@@ -439,7 +446,11 @@ func (u unraidAPI) incident(s *Sim, in *instance, t time.Time) *Incident {
 	inc.Suggested = Action{ID: "integration.settings", Label: "Open the integration", Tier: T0, Target: urInt}
 	inc.ResolvesWhen = "Resolves when Cha Dash can read Unraid again."
 	if h := u.horizon(in); !h.IsZero() && !t.Before(h) {
-		resolve(inc, h, "auto", fmt.Sprintf("Cha Dash could read Unraid again at %s.", s.clock(h)))
+		by := "auto"
+		if in.pressed {
+			by = "action"
+		}
+		resolve(inc, h, by, fmt.Sprintf("Cha Dash could read Unraid again at %s.", s.clock(h)))
 	}
 	return inc
 }

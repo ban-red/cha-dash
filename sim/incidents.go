@@ -484,40 +484,42 @@ func (h hostMemory) adjust(_ *Sim, in *instance, m *metricSpec, t time.Time, v f
 	return v
 }
 
-// ── plex-token-revoked ───────────────────────────────────────────────────
+// ── prowlarr-key-revoked ─────────────────────────────────────────────────
 
-// Plex starts answering 401. Plex itself is fine; this is a repair, not an
-// outage. Reconnecting with a Plex PIN (the suggested action) fixes it.
-type plexToken struct{}
+// Prowlarr starts answering 401: its API key was regenerated. Prowlarr itself
+// is fine; this is a repair, not an outage. Entering the new key (the
+// suggested action) fixes it at the next read. It's on Prowlarr, not Plex,
+// so the Demo Home's front tiles keep playing live.
+type prowlarrKey struct{}
 
 const (
-	plexInt       = "integration:plex"
-	plexReconnect = 10 * time.Second
+	prowlarrInt       = "integration:prowlarr"
+	prowlarrReconnect = 10 * time.Second
 )
 
-func (plexToken) lead() time.Duration { return 0 }
+func (prowlarrKey) lead() time.Duration { return 0 }
 
-func (plexToken) horizon(in *instance) time.Time {
+func (prowlarrKey) horizon(in *instance) time.Time {
 	if in.fix.IsZero() {
 		return time.Time{}
 	}
-	return in.fix.Add(plexReconnect)
+	return in.fix.Add(prowlarrReconnect)
 }
 
-func (plexToken) horizonOffset(open, fix time.Duration) time.Duration {
+func (prowlarrKey) horizonOffset(open, fix time.Duration) time.Duration {
 	if fix == 0 {
 		return -1
 	}
-	return fix + plexReconnect
+	return fix + prowlarrReconnect
 }
 
-func (p plexToken) changePoints(in *instance) []time.Time {
+func (p prowlarrKey) changePoints(in *instance) []time.Time {
 	return []time.Time{in.open, p.horizon(in)}
 }
 
-func (p plexToken) apply(s *Sim, in *instance, w *world) {
+func (p prowlarrKey) apply(s *Sim, in *instance, w *world) {
 	t := w.t
-	r := w.res[plexInt]
+	r := w.res[prowlarrInt]
 	if r == nil || t.Before(in.open) {
 		return
 	}
@@ -526,35 +528,35 @@ func (p plexToken) apply(s *Sim, in *instance, w *world) {
 		return
 	}
 	r.State = StateError
-	setHealth(r, HealthRepair, "token rejected (401)", in.open)
+	setHealth(r, HealthRepair, "API key rejected (401)", in.open)
 }
 
-func (p plexToken) incident(s *Sim, in *instance, t time.Time) *Incident {
+func (p prowlarrKey) incident(s *Sim, in *instance, t time.Time) *Incident {
 	if t.Before(in.open) {
 		return nil
 	}
-	inc := s.newIncident(in, ClassRepair, SeverityAttention, plexInt)
+	inc := s.newIncident(in, ClassRepair, SeverityAttention, prowlarrInt)
 	inc.Scenario = "auth-rejected" // the hub's repair for a rejected credential
 	inc.Phase = "open"
-	inc.Title = "Plex rejected its token"
-	inc.Summary = fmt.Sprintf("Plex has answered 401 Unauthorized since %s. Plex itself is up; its tiles show values as of %s.", s.clock(in.open), s.clock(in.open))
-	inc.Facts = map[string]any{"code": "auth", "instance": "plex", "field": "token", "status": 401, "endpoint": "/status/sessions"}
+	inc.Title = "Prowlarr rejected its API key"
+	inc.Summary = fmt.Sprintf("Prowlarr has answered 401 Unauthorized since %s. Prowlarr itself is up; its tiles show values as of %s.", s.clock(in.open), s.clock(in.open))
+	inc.Facts = map[string]any{"code": "auth", "instance": "prowlarr", "field": "api_key", "status": 401, "endpoint": "/api/v1/indexerstats"}
 	inc.Causes = []Cause{
-		{Text: fmt.Sprintf("The stored token stopped working at %s. It was probably revoked, by signing out all devices or changing the Plex password.", s.clock(in.open)), Resource: plexInt, At: in.open},
-		{Text: "Plex's own HTTP check still passes, so the problem is the connection, not Plex.", Resource: "app:plex"},
+		{Text: fmt.Sprintf("The stored API key stopped working at %s. It was probably regenerated in Prowlarr's settings.", s.clock(in.open)), Resource: prowlarrInt, At: in.open},
+		{Text: "Prowlarr's own HTTP check still passes, so the problem is the connection, not Prowlarr.", Resource: "app:prowlarr"},
 	}
-	inc.Suggested = s.action("integration.reconnect", "Reconnect Plex", T0, plexInt, "Sign in with a Plex PIN, about 10 seconds. The new token goes into the vault.")
-	inc.Alternatives = []Action{s.action("link.open", "Open Plex", T0, "app:plex", "")}
-	inc.ResolvesWhen = "Resolves when you reconnect Plex."
+	inc.Suggested = s.action("integration.reconnect", "Reconnect Prowlarr", T0, prowlarrInt, "Enter the new API key in the integration's settings. It goes into the vault.")
+	inc.Alternatives = []Action{s.action("link.open", "Open Prowlarr", T0, "app:prowlarr", "")}
+	inc.ResolvesWhen = "Resolves when you reconnect Prowlarr."
 	if h := p.horizon(in); !h.IsZero() && !t.Before(h) {
-		resolve(inc, h, "action", fmt.Sprintf("Reconnected at %s. Plex's tiles are live again.", s.clock(in.fix)))
+		resolve(inc, h, "action", fmt.Sprintf("Reconnected at %s. Prowlarr's tiles are live again.", s.clock(in.fix)))
 	}
 	return inc
 }
 
-func (plexToken) touches(string, string) bool { return false }
+func (prowlarrKey) touches(string, string) bool { return false }
 
-func (plexToken) adjust(_ *Sim, _ *instance, _ *metricSpec, _ time.Time, v float64) float64 {
+func (prowlarrKey) adjust(_ *Sim, _ *instance, _ *metricSpec, _ time.Time, v float64) float64 {
 	return v
 }
 

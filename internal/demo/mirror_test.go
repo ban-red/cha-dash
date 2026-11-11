@@ -108,7 +108,25 @@ func TestMirrorFollowsTheSimulator(t *testing.T) {
 		"proxmox-owl.backup.daily", "proxmox-wren.backup.daily", "traefik.hint.api_no_auth"}; !slices.Equal(open, want) {
 		t.Fatalf("open at 20:05: %v, want %v", open, want)
 	}
-	expectGraph(t, tp.Graph, s.Snapshot())
+	// The graph is the snapshot's with the same activity laid over it, as a
+	// mirror loaded fresh lays it.
+	fresh := topics.New(graph.New(), time.Time{})
+	if err := (&mirror{t: fresh}).load(s.Snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	_, want := fresh.Graph.Snapshot(nil)
+	_, got := tp.Graph.Snapshot(nil)
+	if !reflect.DeepEqual(generic(t, got), generic(t, want)) {
+		for id, r := range want.Resources {
+			if !reflect.DeepEqual(generic(t, got.Resources[id]), generic(t, r)) {
+				t.Fatalf("%s differs:\n got %v\nwant %v", id, generic(t, got.Resources[id]), generic(t, r))
+			}
+		}
+		t.Fatal("graphs differ")
+	}
+	if np, _ := got.Resources["app:qbittorrent"].Attrs["active"].([]any); len(np) == 0 {
+		t.Fatal("qBittorrent has no active torrents at 20:05; the activity overlay isn't there")
+	}
 }
 
 func TestMirrorSampleOffGrid(t *testing.T) {
@@ -125,5 +143,23 @@ func TestMirrorSampleOffGrid(t *testing.T) {
 	m.sample(sim.Event{At: time.Unix(0, 0).Add(time.Hour + 30*time.Second)}, changed)
 	if !se.Stale || se.Value != 9 || !se.AsOf.Equal(time.Unix(0, 0).Add(time.Hour)) {
 		t.Fatalf("missing sample should keep the last-known value, stale: %+v", se)
+	}
+}
+
+// Plex plays live through the afternoon: the Demo Home's repair is on
+// Prowlarr, so the front page's media tile is never stuck on last-known.
+func TestPlexPlaysInTheAfternoon(t *testing.T) {
+	s := newSim(t, 1)
+	s.Skip(14*time.Hour + 4*time.Minute)
+	tp := topics.New(graph.New(), time.Time{})
+	if err := (&mirror{t: tp, seed: 1}).load(s.Snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := tp.Graph.Get("integration:plex"); r.Health != graph.HealthOK {
+		t.Fatalf("integration:plex is %s at 14:04", r.Health)
+	}
+	r, _ := tp.Graph.Get("app:plex")
+	if rows, _ := r.Attrs["now_playing"].([]any); len(rows) == 0 {
+		t.Fatalf("Plex has nothing playing at 14:04: %v", r.Attrs["now_playing"])
 	}
 }

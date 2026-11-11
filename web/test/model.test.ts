@@ -10,7 +10,7 @@ describe('graph views over the Demo Home', () => {
       const { graph } = docs(withIncidents, shape);
       const h = normalizeHealth(graph.resources['pve:stork']);
       expect(h).toEqual({ status: 'attention', reason: 'memory 95% · no swap', since: '2026-10-03T13:30:00Z' });
-      expect(normalizeHealth(graph.resources['integration:plex']).status).toBe('repair');
+      expect(normalizeHealth(graph.resources['integration:prowlarr']).status).toBe('repair');
       expect(normalizeHealth(undefined).status).toBe('unknown');
     });
   }
@@ -55,8 +55,8 @@ describe('graph views over the Demo Home', () => {
 
   it('keeps unknown as null, never 0', () => {
     const { metrics } = docs(withIncidents);
-    expect(value(metrics, 'app:plex', 'streams')).toBe(0);
-    expect(metrics.series['app:plex#streams']?.stale).toBe(true);
+    expect(value(metrics, 'app:prowlarr', 'grabs')).toBeGreaterThan(0); // last-known from before 13:27
+    expect(metrics.series['app:prowlarr#grabs']?.stale).toBe(true);
     expect(value(metrics, 'pve:owl/qemu/301', 'cpu.pct')).toBeNull(); // stopped VM: no metrics
     expect(value(undefined, 'x', 'y')).toBeNull();
   });
@@ -87,7 +87,7 @@ describe('inbox views', () => {
       'host-memory-pressure',
       'qbittorrent-oom',
     ]);
-    expect(openRepairs(inbox).map((i) => i.id)).toEqual(['karakeep-api-changed', 'unraid-magpie.repair', 'plex-token-revoked']);
+    expect(openRepairs(inbox).map((i) => i.id)).toEqual(['karakeep-api-changed', 'unraid-magpie.repair', 'prowlarr-key-revoked']);
     // Nothing is settling by itself at 14:05; the standing hints aren't settling, they're hints.
     expect(settling(inbox)).toEqual([]);
     expect(incidentKicker(problems[1]!, graph)).toBe('VM · sandbox');

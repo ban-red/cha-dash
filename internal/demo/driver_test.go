@@ -165,8 +165,8 @@ func TestLocalModeShowsLocalTimesInCopy(t *testing.T) {
 	if got := d.Now().Format(time.RFC3339); got != "2026-10-27T14:05:30Z" {
 		t.Fatalf("simulated now %s", got)
 	}
-	// Plex's token stopped working at 13:27 on the simulated clock: 21:32 on the local one.
-	if s := incident(t, tp, "plex-token-revoked").Summary; !strings.Contains(s, "since 21:32") {
+	// Prowlarr's key stopped working at 13:27 on the simulated clock: 21:32 on the local one.
+	if s := incident(t, tp, "prowlarr-key-revoked").Summary; !strings.Contains(s, "since 21:32") {
 		t.Fatalf("copy should quote local times: %q", s)
 	}
 }
@@ -202,15 +202,15 @@ func TestEndpoints(t *testing.T) {
 		t.Fatalf("GET /api/demo: %d %v", code, body)
 	}
 
-	if incident(t, tp, "plex-token-revoked").Status != sim.StatusOpen {
-		t.Fatal("plex should start open")
+	if incident(t, tp, "prowlarr-key-revoked").Status != sim.StatusOpen {
+		t.Fatal("prowlarr-key-revoked should start open")
 	}
 	// Fixes are engine actions now; the old endpoint is gone.
-	if code, _ := do("POST", "/api/demo/incidents/plex-token-revoked/fix"); code != http.StatusNotFound {
+	if code, _ := do("POST", "/api/demo/incidents/prowlarr-key-revoked/fix"); code != http.StatusNotFound {
 		t.Fatalf("the removed fix endpoint answered %d", code)
 	}
 	e := newEngine(t, d)
-	in := incident(t, tp, "plex-token-revoked")
+	in := incident(t, tp, "prowlarr-key-revoked")
 	p, err := e.Plan(t.Context(), demoOwner, action.PlanRequest{Action: in.Suggested.ID, Target: in.Suggested.Target})
 	if err != nil {
 		t.Fatal(err)
@@ -226,17 +226,17 @@ func TestEndpoints(t *testing.T) {
 		t.Fatalf("second plan: %v", err)
 	}
 
-	// Plex reconnects 10 s after the fix; a minute later it's resolved by
+	// Prowlarr reconnects 10 s after the fix; a minute later it's resolved by
 	// the action, and the integration is healthy again.
 	clock.Advance(time.Minute)
 	d.Step()
-	waitFor(t, func() bool { return incident(t, tp, "plex-token-revoked").Status == sim.StatusResolved })
-	in = incident(t, tp, "plex-token-revoked")
+	waitFor(t, func() bool { return incident(t, tp, "prowlarr-key-revoked").Status == sim.StatusResolved })
+	in = incident(t, tp, "prowlarr-key-revoked")
 	if in.ResolvedBy != "action" || !in.ResolvedAt.Equal(time.Date(2026, 10, 3, 14, 5, 30, 0, time.UTC)) {
 		t.Fatalf("after the fix: %+v", in)
 	}
-	if r, _ := tp.Graph.Get("integration:plex"); r.Health != graph.HealthOK {
-		t.Fatalf("integration:plex health = %q", r.Health)
+	if r, _ := tp.Graph.Get("integration:prowlarr"); r.Health != graph.HealthOK {
+		t.Fatalf("integration:prowlarr health = %q", r.Health)
 	}
 }
 
@@ -476,12 +476,12 @@ func TestRun(t *testing.T) {
 // open again for the next, at the starting moment.
 func TestRestart(t *testing.T) {
 	d, tp, clock := newDriver(t, Options{Seed: 1, At: DefaultAt})
-	if err := d.Fix("plex-token-revoked"); err != nil {
+	if err := d.Fix("prowlarr-key-revoked"); err != nil {
 		t.Fatal(err)
 	}
 	clock.Advance(PublicRestart)
 	d.Step()
-	if in := incident(t, tp, "plex-token-revoked"); in.Status == sim.StatusOpen {
+	if in := incident(t, tp, "prowlarr-key-revoked"); in.Status == sim.StatusOpen {
 		t.Fatalf("fixed an hour ago, still %s", in.Status)
 	}
 	if err := d.Restart(); err != nil {
@@ -490,7 +490,7 @@ func TestRestart(t *testing.T) {
 	if got := d.Now(); !got.Equal(time.Date(2026, 10, 3, 14, 5, 0, 0, time.UTC)) {
 		t.Fatalf("Now after a restart = %v", got)
 	}
-	if in := incident(t, tp, "plex-token-revoked"); in.Status != sim.StatusOpen {
+	if in := incident(t, tp, "prowlarr-key-revoked"); in.Status != sim.StatusOpen {
 		t.Fatalf("after a restart: %s", in.Status)
 	}
 	// It runs on from there in real time.
@@ -506,10 +506,10 @@ func TestRunRestarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Fix("plex-token-revoked"); err != nil {
+	if err := d.Fix("prowlarr-key-revoked"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.CanFix("plex-token-revoked"); err == nil {
+	if err := d.CanFix("prowlarr-key-revoked"); err == nil {
 		t.Fatal("a fix in progress can be pressed again")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -520,7 +520,7 @@ func TestRunRestarts(t *testing.T) {
 	}()
 	defer func() { cancel(); <-done }()
 	deadline := time.Now().Add(5 * time.Second)
-	for d.CanFix("plex-token-revoked") != nil || incident(t, tp, "plex-token-revoked").Status != sim.StatusOpen {
+	for d.CanFix("prowlarr-key-revoked") != nil || incident(t, tp, "prowlarr-key-revoked").Status != sim.StatusOpen {
 		if time.Now().After(deadline) {
 			t.Fatal("Run never restarted the day")
 		}
@@ -540,7 +540,7 @@ func TestPublicRestartOnTheHubClock(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := d.Now()
-	if err := d.Fix("plex-token-revoked"); err != nil {
+	if err := d.Fix("prowlarr-key-revoked"); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -560,7 +560,7 @@ func TestPublicRestartOnTheHubClock(t *testing.T) {
 	if got := d.Now().Sub(start); got < 39*time.Minute {
 		t.Fatalf("40 minutes on, the simulated day moved %s: it restarted early", got)
 	}
-	if d.CanFix("plex-token-revoked") == nil && incident(t, tp, "plex-token-revoked").Status == sim.StatusOpen {
+	if d.CanFix("prowlarr-key-revoked") == nil && incident(t, tp, "prowlarr-key-revoked").Status == sim.StatusOpen {
 		t.Fatal("the fix was undone before the hour")
 	}
 
@@ -568,9 +568,9 @@ func TestPublicRestartOnTheHubClock(t *testing.T) {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for d.Now().Sub(start) > time.Minute || incident(t, tp, "plex-token-revoked").Status != sim.StatusOpen {
+	for d.Now().Sub(start) > time.Minute || incident(t, tp, "prowlarr-key-revoked").Status != sim.StatusOpen {
 		if time.Now().After(deadline) {
-			t.Fatalf("an hour on, the day wasn't restarted: %s past its start, plex %s", d.Now().Sub(start), incident(t, tp, "plex-token-revoked").Status)
+			t.Fatalf("an hour on, the day wasn't restarted: %s past its start, prowlarr %s", d.Now().Sub(start), incident(t, tp, "prowlarr-key-revoked").Status)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

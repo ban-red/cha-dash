@@ -178,7 +178,7 @@ func (s *Sim) Fix(id string) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	in.fix = s.now
+	in.fix, in.pressed = s.now, true
 	w := s.world(s.now, true)
 	ev := s.diff(s.cur, w)
 	s.cur = w

@@ -188,11 +188,11 @@ describe('command bar', () => {
 
   it('finds resources fuzzily and opens an incident in the Inbox', async () => {
     const { input, ui } = await open();
-    await type(input, 'plex tokn');
-    expect(selected()!.textContent).toContain('Plex rejected its token');
+    await type(input, 'prowlar key');
+    expect(selected()!.textContent).toContain('Prowlarr rejected its API key');
     await key(input, 'Enter');
     expect(ui.state.inboxOpen).toBe(true);
-    expect(ui.state.inboxFocus).toBe('plex-token-revoked');
+    expect(ui.state.inboxFocus).toBe('prowlarr-key-revoked');
   });
 
   it('lists integrations from the hub and opens their settings', async () => {

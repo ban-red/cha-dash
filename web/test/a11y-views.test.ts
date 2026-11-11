@@ -302,7 +302,7 @@ describe('layers', () => {
     await settle();
     expect(document.querySelector('.inbox')).not.toBeNull();
     expect(await axeViolations()).toEqual([]);
-    hs.ui.openInbox('plex-token-revoked');
+    hs.ui.openInbox('prowlarr-key-revoked');
     await settle();
     expect(await axeViolations()).toEqual([]);
   });

@@ -5,7 +5,9 @@
  * (the Repair in the Inbox, else the integration's settings) and tells
  * everyone else to ask one. In demo mode Reconnect runs the repair's own
  * action, which settles it in the Demo Home: there's no real token or API
- * to check. Permission-limited says "Ask an admin". Nothing when healthy.
+ * to check. While that fix runs, the note says so (with the task's step) in
+ * place of the failure and its button, until the repair settles or fails.
+ * Permission-limited says "Ask an admin". Nothing when healthy.
  * A long line (an upstream's own health message) is cut to two lines and
  * opens whole in a dialog (ClampText); Reconnect stays below it, never cut.
  * A note the upstream explains on a page of its own (health.url) links there.
@@ -41,8 +43,28 @@ const live = useLive();
 const ui = useUi();
 const role = useRole();
 
+/** In the Demo Home, the repair's suggested action, when it can run now. */
+const demoFix = computed(() => {
+  const r = subject?.repair;
+  return live.demo.value && r?.suggested && ui.canRun(r).ok ? r : undefined;
+});
+
+/** The Demo Home's Reconnect, while it runs: what it's doing, in a few words. */
+const fixing = computed(() => {
+  const r = subject?.repair;
+  if (!live.demo.value || !r || r.status === 'resolved') return undefined;
+  const fix = live.fixes[r.id];
+  if (fix?.state === 'failed') return undefined;
+  const t = ui.taskFor(r);
+  const running = !!t && !['succeeded', 'failed', 'cancelled'].includes(t.state);
+  if (!running && fix?.state !== 'sending' && fix?.state !== 'accepted') return undefined;
+  const step = t?.state === 'queued' ? 'waiting its turn' : t?.state === 'verifying' ? 'checking it worked' : 'starting';
+  return `Reconnecting: ${step}.`;
+});
+
 const line = computed(() => {
   if (override) return override;
+  if (fixing.value) return { glyph: 'prog' as const, text: fixing.value };
   const l = subject ? stateLine(subject, live.now.value) : undefined;
   if (l) return l;
   if (limited) return { glyph: 'lock' as const, text: 'Hidden for your role. Ask an admin.' };
@@ -60,12 +82,6 @@ const href = computed(() => {
   return l && 'href' in l && typeof l.href === 'string' ? l.href : undefined;
 });
 const title = computed(() => titleProp || (subject?.resource ? label(subject.resource) : '') || 'Note');
-
-/** In the Demo Home, the repair's suggested action, when it can run now. */
-const demoFix = computed(() => {
-  const r = subject?.repair;
-  return live.demo.value && r?.suggested && ui.canRun(r).ok ? r : undefined;
-});
 
 function reconnect(): void {
   const s = subject;

@@ -93,9 +93,9 @@ func TestDemoFixThroughTheEngine(t *testing.T) {
 		t.Fatalf("tasks snapshot = %v", snap)
 	}
 
-	// Plex's Reconnect is T0: plan, then approve straight away.
-	plan := decode(t, e.request(t, c, "POST", "/api/actions/plan", map[string]any{"action": "integration.reconnect", "target": "integration:plex"}, nil))
-	if plan["tier"] != "T0" || plan["confirm"] != "none" || plan["label"] != "Reconnect Plex" {
+	// Prowlarr's Reconnect is T0: plan, then approve straight away.
+	plan := decode(t, e.request(t, c, "POST", "/api/actions/plan", map[string]any{"action": "integration.reconnect", "target": "integration:prowlarr"}, nil))
+	if plan["tier"] != "T0" || plan["confirm"] != "none" || plan["label"] != "Reconnect Prowlarr" {
 		t.Fatalf("plan = %v", plan)
 	}
 	resp := e.request(t, c, "POST", "/api/plans/"+plan["id"].(string)+"/approve", map[string]any{"hash": plan["hash"]}, nil)

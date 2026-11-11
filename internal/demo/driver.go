@@ -96,7 +96,7 @@ type Driver struct {
 // New builds the simulator at its starting moment and loads it into t. It
 // replaces whatever the graph holds: in demo mode the simulator owns it.
 func New(t *topics.Set, opts Options) (*Driver, error) {
-	d := &Driver{t: t, opts: opts, clock: opts.Clock, log: opts.Log, mirror: &mirror{t: t, posture: opts.Posture}}
+	d := &Driver{t: t, opts: opts, clock: opts.Clock, log: opts.Log, mirror: &mirror{t: t, posture: opts.Posture, seed: opts.Seed}}
 	if d.clock == nil {
 		d.clock = opts.Timers.Now
 	}

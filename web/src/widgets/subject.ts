@@ -180,7 +180,7 @@ export interface StateLine {
 /**
  * The one sentence a widget prints for a state that isn't healthy, symptom
  * first and with its time: "Down since 14:02 · exit 137 · likely: qBittorrent
- * ran out of memory", "Plex rejected its token. Values are last-known.",
+ * ran out of memory", "Prowlarr rejected its API key. Values are last-known.",
  * "Stopped (as intended)". A cause the hub found reads "because …", a
  * guess "likely: …". Undefined when healthy.
  */

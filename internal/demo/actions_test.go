@@ -137,25 +137,25 @@ func TestFixThroughTheEngine(t *testing.T) {
 func TestFixRefusals(t *testing.T) {
 	d, tp, _ := newDriver(t, Options{Seed: 1, At: DefaultAt})
 	e := newEngine(t, d)
-	plex := incident(t, tp, "plex-token-revoked").Suggested
+	reconnect := incident(t, tp, "prowlarr-key-revoked").Suggested
 	var ref *action.Refusal
 
 	// A real resource with nothing open that this fixes.
-	_, err := e.Plan(t.Context(), demoOwner, action.PlanRequest{Action: plex.ID, Target: "app:chadash"})
+	_, err := e.Plan(t.Context(), demoOwner, action.PlanRequest{Action: reconnect.ID, Target: "app:chadash"})
 	if !errors.As(err, &ref) || ref.Code != "precondition" {
 		t.Fatalf("nothing to fix: %v", err)
 	}
-	_, err = e.Plan(t.Context(), demoOwner, action.PlanRequest{Action: plex.ID, Target: "app:nope"})
+	_, err = e.Plan(t.Context(), demoOwner, action.PlanRequest{Action: reconnect.ID, Target: "app:nope"})
 	if !errors.As(err, &ref) || ref.Code != "not_found" {
 		t.Fatalf("unknown target: %v", err)
 	}
 
 	// The incident resolves between plan and approve: the plan is stale.
-	p, err := e.Plan(t.Context(), demoOwner, action.PlanRequest{Action: plex.ID, Target: plex.Target})
+	p, err := e.Plan(t.Context(), demoOwner, action.PlanRequest{Action: reconnect.ID, Target: reconnect.Target})
 	if err != nil || p.Confirm != "none" {
 		t.Fatalf("plan = %+v, %v", p, err)
 	}
-	if err := d.Fix("plex-token-revoked"); err != nil {
+	if err := d.Fix("prowlarr-key-revoked"); err != nil {
 		t.Fatal(err)
 	}
 	_, err = e.Approve(t.Context(), demoOwner, p.ID, action.ApproveRequest{Hash: p.Hash}, "")

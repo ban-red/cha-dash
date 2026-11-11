@@ -15,9 +15,10 @@ import { applyTheme } from '../src/lib/theme';
 import type { GraphDoc, Health, Incident, InboxDoc, MetricsDoc, Resource } from '../src/model/types';
 import { docs, healthy, withIncidents } from './fixtures';
 import { harness } from './harness';
-import { engine } from './fake-engine';
+import { engine, planFor, taskFor } from './fake-engine';
 import { fakeFetch } from './fake-fetch';
 import { route } from '../src/lib/router';
+import { toPointer } from '../src/lib/jsonpatch';
 
 // The on-demand widgets, fetched once: afterwards they mount without a skeleton.
 beforeAll(() => preloadWidgets());
@@ -187,7 +188,7 @@ describe('service tile', () => {
 
   it('covers the specs and Tier 0 apps alike', () => {
     const cases: [string, string][] = [
-      ['app:prowlarr', '1,448grabs'],
+      ['app:prowlarr', '1,447grabs'], // last-known: its API key was rejected at 13:27,
       ['app:traefik', '48routers'],
       ['app:uptimekuma', '12/14 up'],
       ['app:immich', '61.3kphotos'],
@@ -233,15 +234,48 @@ describe('service tile', () => {
 
   it('runs the repair in the Demo Home instead of asking for a token', async () => {
     const f = fakeFetch(engine().routes);
-    const { w, ui } = mountWidget(docs(withIncidents), 'plex', 'wide', undefined, { demo: true });
+    const { w, ui } = mountWidget(docs(withIncidents), 'service', 'wide', 'app:prowlarr', { demo: true });
     const button = w.find('.note button');
     expect(button.text()).toBe('Reconnect');
     expect(button.attributes('title')).toBe('Runs in the Demo Home');
     await button.trigger('click');
     await flushPromises();
-    expect(f.calls.find((c) => c.path === '/api/actions/plan')?.body).toMatchObject({ action: 'integration.reconnect', target: 'integration:plex' });
+    expect(f.calls.find((c) => c.path === '/api/actions/plan')?.body).toMatchObject({ action: 'integration.reconnect', target: 'integration:prowlarr' });
     expect(ui.state.inboxOpen).toBe(false);
     expect(route.value.path).not.toMatch(/settings/);
+  });
+
+  it('says the Demo Home’s Reconnect is running on the tile until the repair settles', async () => {
+    fakeFetch(engine().routes);
+    const { w, ws, ui } = mountWidget(docs(withIncidents), 'service', 'wide', 'app:prowlarr', { demo: true });
+    await w.find('.note button').trigger('click');
+    await flushPromises();
+    const task = taskFor(planFor('integration.reconnect', 'integration:prowlarr'), { state: 'verifying' });
+    ws.push({ op: 'diff', id: ws.subId('tasks'), seq: 2, patch: [{ op: 'add', path: toPointer('tasks', 'tasks', task.id), value: task }] });
+    await nextTick();
+    expect(ui.taskFor(withIncidents.incidents.find((i) => i.id === 'prowlarr-key-revoked')!)?.id).toBe(task.id);
+    expect(w.find('.note').text()).toBe('Reconnecting: checking it worked.');
+    expect(w.find('.note').classes()).toContain('n-prog');
+    expect(w.find('.note button').exists()).toBe(false);
+
+    // The simulator settles it: the repair resolves and the tile is live again.
+    const repair = clone(withIncidents.incidents.find((i) => i.id === 'prowlarr-key-revoked')!);
+    ws.push({ op: 'diff', id: ws.subId('inbox'), seq: 4000, patch: [{ op: 'replace', path: toPointer('inbox', 'incidents', repair.id), value: { ...repair, status: 'resolved', phase: 'resolved', resolved_at: '2026-10-03T14:05:20Z' } }] });
+    ws.push({ op: 'diff', id: ws.subId('tasks'), seq: 3, patch: [{ op: 'replace', path: toPointer('tasks', 'tasks', task.id, 'state'), value: 'succeeded' }] });
+    await nextTick();
+    expect(w.find('.note').exists() && w.find('.note').text().includes('Reconnecting')).toBe(false);
+  });
+
+  it('brings Reconnect back when the Demo Home’s fix fails', async () => {
+    fakeFetch(engine().routes);
+    const { w, ws } = mountWidget(docs(withIncidents), 'service', 'wide', 'app:prowlarr', { demo: true });
+    await w.find('.note button').trigger('click');
+    await flushPromises();
+    const task = taskFor(planFor('integration.reconnect', 'integration:prowlarr'), { state: 'failed', error: { code: 'conflict', message: 'No.' } });
+    ws.push({ op: 'diff', id: ws.subId('tasks'), seq: 2, patch: [{ op: 'add', path: toPointer('tasks', 'tasks', task.id), value: task }] });
+    await nextTick();
+    expect(w.find('.note').text()).toContain('Prowlarr rejected its API key.');
+    expect(w.find('.note button').text()).toBe('Reconnect');
   });
 
   it('tells other roles to ask an admin instead of offering Reconnect', () => {
@@ -293,7 +327,7 @@ describe('service tile', () => {
 
   it('is a name and a value at glyph size', () => {
     const { w } = mountWidget(docs(withIncidents), 'service', 'glyph', 'app:prowlarr');
-    expect(w.find('.gv').text()).toBe('1,448');
+    expect(w.find('.gv').text()).toBe('1,447');
     expect(w.find('.gl').text()).toBe('grabs');
   });
 });
@@ -706,7 +740,13 @@ describe('calendar', () => {
 
 describe('now playing', () => {
   it('keeps last-known counts and offers Reconnect when Plex rejects its token', () => {
-    const { w, tile } = mountWidget(docs(withIncidents), 'plex', 'wide');
+    // The Demo Home's repair is on Prowlarr; move it to Plex.
+    const d = docs(withIncidents);
+    const repair = d.inbox.incidents['prowlarr-key-revoked']!;
+    Object.assign(repair, { title: 'Plex rejected its token', target: 'integration:plex', facts: { ...repair.facts, instance: 'plex' } });
+    setHealth(d, 'integration:plex', { status: 'repair', reason: 'token rejected (401)', since: '2026-10-03T13:27:00Z' });
+    for (const k of Object.keys(d.metrics.series).filter((k) => k.startsWith('app:plex#'))) d.metrics.series[k]!.stale = true;
+    const { w, tile } = mountWidget(d, 'plex', 'wide');
     expect(tile().classes()).toContain('is-stale');
     expect(w.find('.note').text()).toContain('Plex rejected its token. Values are last-known.');
     expect(w.find('.note button').text()).toBe('Reconnect');

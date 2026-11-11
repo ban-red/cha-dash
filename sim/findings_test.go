@@ -106,7 +106,7 @@ func TestSpikeFindings(t *testing.T) {
 	}
 
 	// Repairs, with the hub's codes.
-	for id, code := range map[string]string{"unraid-magpie.repair": "unsupported_version", "plex-token-revoked": "auth", "karakeep-api-changed": "api_changed"} {
+	for id, code := range map[string]string{"unraid-magpie.repair": "unsupported_version", "prowlarr-key-revoked": "auth", "karakeep-api-changed": "api_changed"} {
 		if in := inc(id); in.Class != ClassRepair || in.Facts["code"] != code {
 			t.Errorf("%s: %s %v", id, in.Class, in.Facts)
 		}

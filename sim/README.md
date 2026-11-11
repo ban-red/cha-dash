@@ -13,7 +13,7 @@ It is `package sim`, standard library only. Its types follow the Home Graph voca
 s, err := sim.New(1)                // seed 1, default script, clock at 2026-10-03 00:00 UTC
 st := s.Snapshot()                  // the full state, sorted, with 24 h of sparkline history
 ev := s.Advance(30 * time.Second)   // every change in (now, now+30s], in order
-ev, err = s.Fix("plex-token-revoked") // press an open incident's suggested action
+ev, err = s.Fix("prowlarr-key-revoked") // press an open incident's suggested action
 ```
 
 | API | What it does |
@@ -25,6 +25,7 @@ ev, err = s.Fix("plex-token-revoked") // press an open incident's suggested acti
 | `Fix(id) ([]Event, error)` | Applies an open incident's suggested action now. It replaces any later scripted fix |
 | `CanFix(id) error` | Whether `Fix` would accept the incident now: nil, or the error `Fix` would return. Changes nothing |
 | `BlastRadius(id) []Impact` | What an action on a resource would affect. Use it for the hold-to-confirm list. A package-level `BlastRadius(rels, id)` works on any relation list |
+| `Activity(seed, read)` | Who watches what, which torrents move, what the *arr queues hold: rows shaped like the real integrations' attrs, agreeing with the counts `read` gives. Not part of the world; `internal/demo` lays them over the graph. Seeded, with titles and names all invented |
 | `Detections(camera, from, to)` | Frigate events for the camera hero widget (`front_door`, `driveway`, `garden`, `garage`) |
 | `Record(span, step) Timeline` | Advances and returns a compact columnar recording |
 | `EncodeState`, `EncodeTimeline` | Stable, diff-friendly JSON: sorted keys, sorted items, one item per line |
@@ -172,8 +173,8 @@ The findings use the IDs, scenarios, facts and wording the v0.1 integrations use
 | `karakeep-api-changed` | 09:05 | karakeep-web-1 is recreated with 0.31.0 at 09:02; the stats endpoint 404s. Karakeep itself stays up (`api-changed`, `facts.code: api_changed`) | **repair** · attention | Update the Karakeep integration (**T1**; alternative: roll back to 0.30.2 T2) | 19:00:30 |
 | `speedtest-slow` | 09:40 | Speedtest Tracker's runs measure about 180 of the usual 930 Mb/s down; OPNsense's WAN tops out at the same speed. Speedtest Tracker's health is attention | problem · attention | Open Speedtest Tracker (T0) | 16:10: the provider fixes it, and that run measures the usual speed (`auto`) |
 | `proxmox-aviary.guest.221` (`sandbox-internal-error`) | 11:20 | sandbox on stork, started at 11:19, is in internal-error (`guest-error`) | problem · **down** | Open sandbox in Proxmox (T0) | 18:05: stopped by its owner (`auto`) |
-| `unraid-magpie.repair` (`unraid-api-unsupported`) | 12:05 | Unraid's API is 4.37.2, older than the 4.37.4 the integration requires (`api-changed`, `facts.code: unsupported_version`). magpie's Unraid data stays as of 12:05, stale | **repair** · attention | Open the integration (T0) | 16:45: the API is updated at 16:40, and the next retry (every 5 minutes) reads it (`auto`) |
-| `plex-token-revoked` | 13:27 | Plex answers 401. Plex itself stays up; its stats go stale (`auth-rejected`, `facts.code: auth`, `facts.field: token`) | **repair** · attention | Reconnect Plex with a PIN (**T0**) | 18:00:10 |
+| `unraid-magpie.repair` (`unraid-api-unsupported`) | 12:05 | Unraid's API is 4.37.2, older than the 4.37.4 the integration requires (`api-changed`, `facts.code: unsupported_version`). magpie's Unraid data stays as of 12:05, stale | **repair** · attention | Open the integration (T0) | 16:45: the API is updated at 16:40, and the next retry (every 5 minutes) reads it (`auto`). Pressing the fix settles it 15 s later (`action`): the settings are saved, so it reconnects at once |
+| `prowlarr-key-revoked` | 13:27 | Prowlarr answers 401: its API key was regenerated. Prowlarr itself stays up; its stats go stale (`auth-rejected`, `facts.code: auth`, `facts.field: api_key`). It's on Prowlarr so the front page's media tiles stay live | **repair** · attention | Reconnect Prowlarr: enter the new key (**T0**) | 18:00:10 |
 | `host-memory-pressure` | 13:30 | files grows from 0.5 to 3.1 GB from 11:40. stork (8 GB, no swap) crosses 90% at 13:30 and plateaus at about 95% from 14:00 | problem · attention | Restart files (**T2**) | 17:10: restart at 17:00 (20 s down), memory settles, below 85% for 10 min |
 | `qbittorrent-oom` | 14:03 | Memory climbs from 1.1 to 4 GiB from 13:38. OOM-kill (exit 137), Docker restarts it at 14:03:20, VPN up at 14:07. Sonarr and Radarr can't reach it meanwhile; Uptime Kuma shows 12/14 | problem · **down** → attention → info | Raise the memory limit to 6 GiB (**T2**; Unraid removes and recreates the container) | 20:02: fix at 20:00, recreated at 20:00:15, healthy at 20:02. Unfixed, it auto-resolves 24 h after the kill |
 
@@ -269,7 +270,7 @@ go test ./sim -run TestSnapshots -update
 - **Every app with a URL of its own has a Traefik route**, except Frigate, whose standing hint is about the internal port it's read on.
 - **The hub and the dashboard it replaces run side by side on rook.** `chadash` is the hub (`app:chadash` has `self: true`, so hub self-awareness shows up in blast radii). `homepage` is the dashboard the **Homepage importer** reads during first run. Import sources are named after what they are; other importers (Homarr, plain YAML) work the same way.
 - **Tiers:**
-  - Reconnect Plex is T0: a sign-in, nothing to undo.
+  - Reconnect Prowlarr is T0: a new key, nothing to undo.
   - Update the Karakeep integration is T1: it can be undone.
   - Back up now is T1: non-disruptive.
   - Turn off maintenance mode is T1: undo turns it back on.

@@ -162,10 +162,11 @@ describe('front page with today’s incidents', () => {
     const fleet = w.find('.tile[aria-label^="Fleet"]');
     expect(fleet.classes()).toContain('is-attn');
     expect(fleet.find('.fr .h [aria-label="memory 95% · no swap"]').exists()).toBe(true);
+    // Plex plays live: the Demo Home's repair is on Prowlarr.
     const plex = w.find('.tile[aria-label^="Now playing"]');
-    expect(plex.classes()).toContain('is-stale');
-    expect(plex.find('.asof').text()).toBe('as of 13:26');
-    expect(plex.text()).toContain('Plex rejected its token');
+    expect(plex.classes()).not.toContain('is-stale');
+    expect(plex.find('.asof').exists()).toBe(false);
+    expect(plex.text()).toContain('playing');
     const backups = w.find('.tile[aria-label^="Backups"]');
     expect(backups.find('.v').text()).toBe('92%');
     expect(w.find('.tile[aria-label^="Uptime Kuma"]').text()).toContain('12/14 up');

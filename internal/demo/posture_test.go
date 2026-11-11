@@ -26,8 +26,8 @@ func TestDemoFollowsThePosture(t *testing.T) {
 			}
 		}
 		// Not a security finding: as the simulator says.
-		if in := incident(t, tp, "plex-token-revoked"); in.Category != "" || in.Severity != sim.SeverityAttention {
-			t.Fatalf("%s: plex = %s/%s", when, in.Category, in.Severity)
+		if in := incident(t, tp, "prowlarr-key-revoked"); in.Category != "" || in.Severity != sim.SeverityAttention {
+			t.Fatalf("%s: prowlarr-key-revoked = %s/%s", when, in.Category, in.Severity)
 		}
 	}
 	check("strict at start", "attention")

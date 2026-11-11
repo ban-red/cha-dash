@@ -303,7 +303,7 @@ var defaultExpect = []struct {
 	{"speedtest-slow", 9*time.Hour + 40*time.Minute, 16*time.Hour + 10*time.Minute, "auto"},
 	{"proxmox-aviary.guest.221", 11*time.Hour + 20*time.Minute, 18*time.Hour + 5*time.Minute, "auto"},
 	{"unraid-magpie.repair", 12*time.Hour + 5*time.Minute, 16*time.Hour + 45*time.Minute, "auto"},
-	{"plex-token-revoked", 13*time.Hour + 27*time.Minute, 18*time.Hour + 10*time.Second, "action"},
+	{"prowlarr-key-revoked", 13*time.Hour + 27*time.Minute, 18*time.Hour + 10*time.Second, "action"},
 	{"host-memory-pressure", 13*time.Hour + 30*time.Minute, 17*time.Hour + 10*time.Minute, "action"},
 	{"qbittorrent-oom", 14*time.Hour + 3*time.Minute, 20*time.Hour + 2*time.Minute, "action"},
 }
@@ -387,13 +387,13 @@ func TestDefaultScriptTimeline(t *testing.T) {
 	if v := float64(series[stApp+"|dl.mbps"].Value); v < stSlow-10 || v > stSlow+10 {
 		t.Errorf("speed test at %v Mb/s down, want about %v", v, stSlow)
 	}
-	for _, k := range []string{"app:plex|streams", "app:karakeep|bookmarks", "unraid:magpie|cpu.pct", "unraid:magpie/array|used.pct", "app:nextcloud|users.active"} {
+	for _, k := range []string{"app:prowlarr|grabs", "app:karakeep|bookmarks", "unraid:magpie|cpu.pct", "unraid:magpie/array|used.pct", "app:nextcloud|users.active"} {
 		if se := series[k]; !se.Stale || !se.Value.Valid() {
 			t.Errorf("%s should be stale with a last-known value, got %+v", k, se)
 		}
 	}
-	if se := series["app:plex|streams"]; !se.AsOf.Equal(start.Add(13*time.Hour + 26*time.Minute + 30*time.Second)) {
-		t.Errorf("Plex streams as of %v, want the last sample before 13:27", se.AsOf)
+	if se := series["app:prowlarr|grabs"]; !se.AsOf.Equal(start.Add(13*time.Hour + 26*time.Minute + 30*time.Second)) {
+		t.Errorf("Prowlarr's grabs as of %v, want the last sample before 13:27", se.AsOf)
 	}
 	if se := series["unraid:magpie|cpu.pct"]; !se.AsOf.Equal(start.Add(12*time.Hour + 4*time.Minute + 30*time.Second)) {
 		t.Errorf("magpie's CPU as of %v, want the last sample before Unraid's repair at 12:05", se.AsOf)
@@ -436,8 +436,8 @@ func TestDefaultScriptTimeline(t *testing.T) {
 }
 
 func TestFix(t *testing.T) {
-	s := mustNew(t, 1, WithScript(Script{{Scenario: ScenarioPlexToken, Open: Offset(time.Hour)}}))
-	if _, err := s.Fix("plex-token-revoked"); err == nil {
+	s := mustNew(t, 1, WithScript(Script{{Scenario: ScenarioProwlarrKey, Open: Offset(time.Hour)}}))
+	if _, err := s.Fix("prowlarr-key-revoked"); err == nil {
 		t.Fatal("fixing an incident before it opens should fail")
 	}
 	if _, err := s.Fix("nope"); !errors.Is(err, ErrUnknownIncident) {
@@ -447,10 +447,10 @@ func TestFix(t *testing.T) {
 	if len(s.Snapshot().Open()) != 1 {
 		t.Fatal("an unscripted fix should leave the incident open")
 	}
-	if _, err := s.Fix("plex-token-revoked"); err != nil {
+	if _, err := s.Fix("prowlarr-key-revoked"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Fix("plex-token-revoked"); err == nil {
+	if _, err := s.Fix("prowlarr-key-revoked"); err == nil {
 		t.Fatal("a second fix should fail")
 	}
 	var res *Event
@@ -534,10 +534,10 @@ func TestQuietScript(t *testing.T) {
 func TestScriptValidate(t *testing.T) {
 	for name, sc := range map[string]Script{
 		"unknown":   {{Scenario: "meteor-strike", Open: Offset(time.Hour)}},
-		"duplicate": {{Scenario: ScenarioPlexToken, Open: Offset(time.Hour), Fix: Offset(2 * time.Hour)}, {Scenario: ScenarioKarakeepAPI, ID: "plex-token-revoked", Open: Offset(time.Hour)}},
-		"fix-first": {{Scenario: ScenarioPlexToken, Open: Offset(2 * time.Hour), Fix: Offset(time.Hour)}},
+		"duplicate": {{Scenario: ScenarioProwlarrKey, Open: Offset(time.Hour), Fix: Offset(2 * time.Hour)}, {Scenario: ScenarioKarakeepAPI, ID: "prowlarr-key-revoked", Open: Offset(time.Hour)}},
+		"fix-first": {{Scenario: ScenarioProwlarrKey, Open: Offset(2 * time.Hour), Fix: Offset(time.Hour)}},
 		"overlap":   {{Scenario: ScenarioQbitOOM, ID: "a", Open: Offset(time.Hour)}, {Scenario: ScenarioQbitOOM, ID: "b", Open: Offset(5 * time.Hour)}},
-		"open-end":  {{Scenario: ScenarioPlexToken, ID: "a", Open: Offset(time.Hour)}, {Scenario: ScenarioPlexToken, ID: "b", Open: Offset(50 * time.Hour)}},
+		"open-end":  {{Scenario: ScenarioProwlarrKey, ID: "a", Open: Offset(time.Hour)}, {Scenario: ScenarioProwlarrKey, ID: "b", Open: Offset(50 * time.Hour)}},
 	} {
 		if err := sc.Validate(); err == nil {
 			t.Errorf("%s: expected an error", name)
@@ -595,7 +595,7 @@ func TestBlastRadius(t *testing.T) {
 	// them, not Plex.
 	has(qbCt, []string{"app:qbittorrent", "app:sonarr", "app:radarr", "app:bazarr", "app:seerr", "traefik:route/torrents"}, []string{"app:plex", "docker:magpie"})
 	// A broken integration only makes what it reads stale.
-	has(plexInt, []string{"app:plex"}, []string{"docker:magpie/plex"})
+	has("integration:plex", []string{"app:plex"}, []string{"docker:magpie/plex"})
 	// The cluster's nodes each take their own guests with them.
 	has("pve:egret", []string{"docker:rook", "app:paperlessngx", "app:karakeep"}, []string{"pve:heron", "app:homeassistant"})
 	for _, im := range s.BlastRadius(bfGuest) {
@@ -792,5 +792,26 @@ func TestTopologyShape(t *testing.T) {
 	}
 	if cams != 4 {
 		t.Errorf("%d cameras, want 4", cams)
+	}
+}
+
+// Pressing Unraid's fix (Open the integration: update, then save the
+// settings) reconnects at once, not at the next five-minute retry; the
+// script's own fix still waits for the retry.
+func TestPressedUnraidFixSettlesQuickly(t *testing.T) {
+	s := mustNew(t, 1, WithScript(Script{{Scenario: ScenarioUnraidAPI, ID: "u", Open: Offset(time.Hour)}}))
+	s.Advance(time.Hour + 2*time.Minute)
+	if _, err := s.Fix("u"); err != nil {
+		t.Fatal(err)
+	}
+	pressed := s.Now()
+	var res *Event
+	for _, ev := range s.Advance(time.Minute) {
+		if ev.Type == EventIncidentResolve {
+			res = &ev
+		}
+	}
+	if res == nil || !res.Incident.ResolvedAt.Equal(pressed.Add(urSave)) || res.Incident.ResolvedBy != "action" {
+		t.Fatalf("pressed at %s, resolved %+v; want %s by action", pressed.Format(time.TimeOnly), res, pressed.Add(urSave).Format(time.TimeOnly))
 	}
 }

@@ -13,11 +13,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A code editor for YAML, JSON and Markdown.** The compose file and Spec YAML editors highlight syntax as you type. Tab and Shift+Tab indent and outdent, also across a selection, and Enter keeps the indent. YAML always gets spaces. To leave the editor with the keyboard, press Esc then Tab, or Ctrl+M to make Tab move focus. It has no dependencies and stays fast on a 256 KiB file.
 - **Docker → Nodes finds Docker on the hub's own machine.** When the pane opens, it asks the compose sidecar, a mounted Docker socket, and the host's Docker API on 2375, and lists each engine Cha Dash doesn't read yet, with Add. It never looks at another machine.
 - **Dismiss anything in Needs attention until you sign in again.** Every strip has Dismiss, critical ones too. A dismissed warning that turns critical shows again, the Inbox can bring it back, and the next sign-in page clears every dismissal on that device.
+- **The Demo Home plays things.** Plex, Tautulli, Jellyfin and Audiobookshelf list who's watching or listening to what, with progress; Plex has Recently added and Tautulli a history; qBittorrent's tile and Torrents view list the torrents it moves, all open-source distribution ISOs (Ubuntu, Debian, CachyOS, Fedora…); Sonarr and Radarr list their queue and what's wanted. The rows are invented, change as the day goes on, and always match the tile's counts.
 - **A board switcher.** With more than one board, the toolbar shows the board on screen; its menu lists every board and marks Home, the one that opens at `/`. Admins can make the board on screen Home (`POST /api/boards/{id}/home`).
 
 ### Changed
 
 - **Docker has its own group in Settings,** after Connect: Stacks, Nodes and Updates.
+- **The Demo Home's token repair is on Prowlarr now,** not Plex: "Prowlarr rejected its API key" from 13:27 to 18:00. Plex plays live all day, with a lunchtime audience as well as the evening one.
 - **Hide for good** is the new name for Hide on a Needs attention warning. As before, it hides the warning on this device until it turns critical.
 
 ### Fixed
@@ -27,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`bun run cutover:check` passes Cha Dash's own stack.** It counted the hub's own compose project as one Cha Dash doesn't manage, so a host that had finished its cutover still failed. Its containers' health is still checked.
 - First run: the import step is styled again. Its sections, source switch and buttons had lost their spacing outside Settings.
 - Button rows use the same spacing everywhere.
+- **Demo Home: Reconnect on a tile shows that it's working.** The tile's note says "Reconnecting" with the task's step until the repair settles, instead of still saying the token was rejected and offering Reconnect again. If the fix fails, Reconnect comes back. Unraid's Reconnect settles in 15 seconds instead of waiting up to 5 minutes for the integration's next retry.
 
 ## [0.5.1] - 2026-11-10
 
