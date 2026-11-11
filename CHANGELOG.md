@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`bun run cutover:check` passes Cha Dash's own stack.** It counted the hub's own compose project as one Cha Dash doesn't manage, so a host that had finished its cutover still failed. Its containers' health is still checked.
 - First run: the import step is styled again. Its sections, source switch and buttons had lost their spacing outside Settings.
 - Button rows use the same spacing everywhere.
+- **12-hour times fit in the Calendar's rows.** "8:57 am" ran into the TV mark; on a 12-hour clock the Calendar's time column, and the Service tile's History and Up next, are wide enough for "12:57 pm".
 - **Demo Home: Reconnect on a tile shows that it's working.** The tile's note says "Reconnecting" with the task's step until the repair settles, instead of still saying the token was rejected and offering Reconnect again. If the fix fails, Reconnect comes back. Unraid's Reconnect settles in 15 seconds instead of waiting up to 5 minutes for the integration's next retry.
 
 ## [0.5.1] - 2026-11-10

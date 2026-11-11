@@ -30,7 +30,7 @@
  * another origin, and the hub doesn't cache icons yet.
  */
 import { computed } from 'vue';
-import { fmtInt, hhmm, shortDate } from '../lib/format';
+import { fmtInt, hhmm, shortDate, timeFormat } from '../lib/format';
 import type { SizeId } from '@chadash/layout';
 import Glyph from '../ui/marks/Glyph.vue';
 import MiniGraph from '../ui/marks/MiniGraph.vue';
@@ -230,7 +230,7 @@ const { views, view } = useViews(() => {
       />
     </template>
 
-    <div v-else-if="view === 'history'" class="list" role="list" :aria-label="`Recently watched on ${name}`">
+    <div v-else-if="view === 'history'" :class="['list', { h12: timeFormat === '12h' }]" role="list" :aria-label="`Recently watched on ${name}`">
       <div v-for="p in plays.slice(0, HISTORY_ROWS)" :key="p.at + p.title + p.user" class="ag-row" role="listitem">
         <span class="n">{{ hhmm(p.at) }}</span>
         <span>
@@ -240,7 +240,7 @@ const { views, view } = useViews(() => {
       </div>
     </div>
 
-    <div v-else-if="view === 'upcoming'" class="list" role="list" :aria-label="`Up next on ${name}`">
+    <div v-else-if="view === 'upcoming'" :class="['list', { h12: timeFormat === '12h' }]" role="list" :aria-label="`Up next on ${name}`">
       <div v-for="e in upcoming" :key="e.at + e.title" class="ag-row" role="listitem">
         <span class="n">{{ hhmm(e.at) }}</span>
         <span>{{ e.title }}<small>{{ day(e.at) }}{{ e.detail ? ` · ${e.detail}` : '' }}</small></span>
@@ -304,6 +304,10 @@ const { views, view } = useViews(() => {
 </template>
 
 <style>
+/* History and Up next: the time column fits "12:57 pm" on a 12-hour clock. */
+.list.h12 > .ag-row {
+  grid-template-columns: 4.9em minmax(0, 1fr);
+}
 .svc-desc {
   display: -webkit-box;
   -webkit-line-clamp: 2;

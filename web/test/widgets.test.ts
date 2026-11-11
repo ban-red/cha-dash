@@ -10,7 +10,7 @@ import type { SizeId } from '@chadash/layout';
 import WidgetHost from '../src/widgets/WidgetHost.vue';
 import { preloadWidgets, WIDGET_COMPONENTS } from '../src/widgets/registry';
 import { WIDGETS } from '../src/model/widgets';
-import { absolute, setDisplayTimeZone } from '../src/lib/format';
+import { absolute, setDisplayTimeZone, setTimeFormat } from '../src/lib/format';
 import { applyTheme } from '../src/lib/theme';
 import type { GraphDoc, Health, Incident, InboxDoc, MetricsDoc, Resource } from '../src/model/types';
 import { docs, healthy, withIncidents } from './fixtures';
@@ -729,6 +729,20 @@ describe('media calendar', () => {
 });
 
 describe('calendar', () => {
+  it('widens the time column on a 12-hour clock, so "12:57 pm" doesn’t run into the mark', () => {
+    for (const size of ['wide', 'large', 'tall'] as const) {
+      let m = mountWidget(docs(withIncidents), 'calendar', size);
+      expect(m.w.find('.h12').exists(), size).toBe(false);
+      m.w.unmount();
+      setTimeFormat('12h');
+      m = mountWidget(docs(withIncidents), 'calendar', size);
+      expect(m.w.find('.h12').exists(), size).toBe(true);
+      expect(m.w.find('.ag-row .n').text(), size).toMatch(/[ap]m$/);
+      m.w.unmount();
+      setTimeFormat('24h');
+    }
+  });
+
   it('shows the Demo Home’s family and school calendars, a mark and a name each', () => {
     const { w } = mountWidget(docs(healthy), 'agenda', 'column');
     expect(w.findAll('.ev-agenda .ag-day')[0]!.text()).toBe('Today');

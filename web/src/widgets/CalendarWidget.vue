@@ -28,7 +28,7 @@ import { computed } from 'vue';
 import type { SizeId } from '@chadash/layout';
 import Glyph from '../ui/marks/Glyph.vue';
 import type { TileStatus } from '../components/Tile.vue';
-import { duration, hhmm, plural, shortDate } from '../lib/format';
+import { duration, hhmm, plural, shortDate, timeFormat } from '../lib/format';
 import { attr, calendar, distinct, label, outgoing, resolve, type CalendarEntry } from '../model/graph';
 import type { GraphDoc, Resource } from '../model/types';
 import { useLive } from '../stores/live';
@@ -212,7 +212,7 @@ const sourceNames = computed(() => sources.value.map((r) => label(r)).join(' · 
     </template>
 
     <!-- Large: the week, a row per day under its date. -->
-    <div v-else-if="size === 'large'" class="list cal-week">
+    <div v-else-if="size === 'large'" :class="['list cal-week', { h12: timeFormat === '12h' }]">
       <div v-for="(d, i) in week" :key="d.key" :class="['wk-day', { today: i === 0, empty: !d.items.length }]">
         <div class="cal-date" aria-hidden="true">
           <span>{{ i === 0 ? 'Today' : d.wd }}</span>
@@ -232,7 +232,7 @@ const sourceNames = computed(() => sources.value.map((r) => label(r)).join(' · 
     </div>
 
     <!-- Wide and panel: the next release large, what follows beside it; panel adds the week's ribbon. -->
-    <div v-else-if="size === 'wide' || size === 'panel'" :class="['cal', `cal-${size}`]">
+    <div v-else-if="size === 'wide' || size === 'panel'" :class="['cal', `cal-${size}`, { h12: timeFormat === '12h' }]">
       <ol v-if="size === 'panel'" class="cal-ribbon" aria-label="This week">
         <li v-for="(d, i) in week" :key="d.key" :class="{ today: i === 0, has: d.items.length }">
           <span class="cal-wd" aria-hidden="true">{{ i === 0 ? 'Today' : d.wd }}</span>
@@ -268,7 +268,7 @@ const sourceNames = computed(() => sources.value.map((r) => label(r)).join(' · 
     </div>
 
     <!-- Tall and column: the agenda by day. -->
-    <div v-else class="list cal-agenda">
+    <div v-else :class="['list cal-agenda', { h12: timeFormat === '12h' }]">
       <template v-for="g in groups" :key="g.day">
         <div class="ag-day" aria-hidden="true">{{ g.day }}</div>
         <ul :aria-label="g.day">
@@ -427,12 +427,16 @@ const sourceNames = computed(() => sources.value.map((r) => label(r)).join(' · 
   margin-top: 2px;
 }
 
-/* A row on one line: time, mark, title, its label. */
+/* A row on one line: time, mark, title, its label. The time column fits
+   "08:57", or "12:57 pm" on a 12-hour clock (h12). */
 .ag-row.cal-line {
   grid-template-columns: 3.3em 13px minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
   padding: 4px 0;
+}
+.h12 .ag-row.cal-line {
+  grid-template-columns: 4.9em 13px minmax(0, 1fr) auto;
 }
 .cal-line .cal-t {
   min-width: 0;
@@ -519,6 +523,9 @@ const sourceNames = computed(() => sources.value.map((r) => label(r)).join(' · 
 .ag-row.cal-row {
   grid-template-columns: 3.4em minmax(0, 1fr);
   padding: 5px 0;
+}
+.h12 .ag-row.cal-row {
+  grid-template-columns: 4.9em minmax(0, 1fr);
 }
 .cal-at {
   display: flex;
