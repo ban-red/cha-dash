@@ -335,7 +335,7 @@ async function remove(s: Installed): Promise<void> {
 .is-acts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
   justify-content: end;
 }
 .is-why {

@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- First run: the import step is styled again. Its sections, source switch and buttons had lost their spacing outside Settings.
+- Button rows use the same spacing everywhere.
+
 ## [0.5.1] - 2026-11-10
 
 A patch release that smooths the rough edges 0.5 left in stacks, for moving off another stack manager. Removing a stack keeps its `.env` for 30 days, and restoring it puts the file back. A stack update that rolls back leaves the compose file alone and isn't offered again. Registry logins can come from a credential helper. When Dockhand, Komodo, Arcane or Dockge also manages a stack, the Inbox says so. Printed boards show clock times, and a TV display's zoom follows its screen.

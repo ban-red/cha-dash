@@ -37,6 +37,7 @@ import { canMute, isMarked, mute, unmute } from '../stores/muted';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
+import '../styles/panes.css';
 
 const { incident, expanded = false } = defineProps<{ incident: Incident; expanded?: boolean }>();
 const emit = defineEmits<{ toggle: [] }>();

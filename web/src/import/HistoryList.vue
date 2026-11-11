@@ -14,6 +14,7 @@ import { errorWords, loadInstances } from '../stores/integrations';
 import { useUi } from '../stores/ui';
 import { sourceInfo, type SourceId } from './model';
 import UiButton from '../ui/Button.vue';
+import '../styles/panes.css';
 
 const emit = defineEmits<{ again: [source: SourceId] }>();
 const ui = useUi();

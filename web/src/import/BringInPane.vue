@@ -14,6 +14,7 @@ import ImportFlow from './ImportFlow.vue';
 import HistoryList from './HistoryList.vue';
 import { navigate, settingsPath, view } from '../lib/router';
 import type { SourceId } from './model';
+import '../styles/panes.css';
 
 const DiscoverPane = defineAsyncComponent(() => import('../discover/DiscoverPane.vue'));
 

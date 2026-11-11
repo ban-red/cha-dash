@@ -23,6 +23,7 @@ import { dismissLeads, leadsState, loadLeads, restoreLeads, useDismissedLeads, u
 import { useLive } from '../stores/live';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
+import '../styles/panes.css';
 
 const live = useLive();
 const ui = useUi();

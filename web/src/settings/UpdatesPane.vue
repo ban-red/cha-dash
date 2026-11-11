@@ -488,7 +488,7 @@ const notesOpen = ref<Record<string, boolean>>({});
 .up-acts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
   justify-content: end;
 }
 .up-why {

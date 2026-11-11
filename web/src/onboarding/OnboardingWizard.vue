@@ -221,7 +221,8 @@ onBeforeUnmount(() => {
           <UiButton v-else variant="ghost" @click="to('start')">‹ Back</UiButton>
           <span class="ob-foot-gap"></span>
           <UiButton v-if="step === 'discover'" @click="to('add')">Add more by hand</UiButton>
-          <UiButton v-if="step !== 'done' && (step !== 'start' || instances.length)" variant="primary" @click="to('done')">
+          <!-- The import step has its own primary (Preview, Apply); one per view. -->
+          <UiButton v-if="step !== 'done' && (step !== 'start' || instances.length)" :variant="step === 'import' ? 'default' : 'primary'" @click="to('done')">
             {{ instances.length ? 'Done' : 'Finish' }}
           </UiButton>
           <UiButton v-if="step === 'done'" variant="primary" :disabled="finishing" :aria-busy="finishing" @click="finish">Open the front page</UiButton>
@@ -554,6 +555,10 @@ onBeforeUnmount(() => {
   gap: var(--space-2);
   padding: var(--space-4) var(--space-6);
   border-top: var(--hairline) solid var(--line);
+}
+/* Pane sections (the import) sit in .ob-body's gap. */
+.ob-body .st-section {
+  margin-bottom: 0;
 }
 .ob-foot-gap {
   flex: 1;

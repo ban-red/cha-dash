@@ -163,7 +163,7 @@ function choices(i: BackupItem): { value: string; label: string }[] {
 .bk-acts {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
   justify-content: end;
   align-items: center;
 }

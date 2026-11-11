@@ -36,6 +36,7 @@ import { useLive } from '../stores/live';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
+import '../styles/panes.css';
 
 const { incident } = defineProps<{ incident: Incident }>();
 const live = useLive();
@@ -269,7 +270,7 @@ const lit = (i: number) => progress.value >= ((i + 0.5) / Math.max(1, impact.val
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin-top: var(--space-3);
 }
 .apv-why {

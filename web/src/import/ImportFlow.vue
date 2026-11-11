@@ -42,6 +42,7 @@ import {
 } from './model';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
+import '../styles/panes.css';
 
 const { initialSource, preset } = defineProps<{
   initialSource?: SourceId | undefined;
@@ -379,7 +380,7 @@ onBeforeUnmount(() => timer && clearTimeout(timer));
         </div>
       </div>
       <p v-if="error" class="err" role="alert">{{ error }}</p>
-      <div class="st-acts">
+      <div class="st-acts imp-go">
         <UiButton variant="primary" :disabled="step === 'previewing' || step === 'detecting'" :aria-busy="step === 'previewing'" @click="preview">
           {{ step === 'previewing' ? 'Building the preview…' : 'Preview import' }}
         </UiButton>
@@ -567,7 +568,7 @@ onBeforeUnmount(() => timer && clearTimeout(timer));
 .imp-roles {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 .imp-role {
   display: flex;
@@ -688,6 +689,13 @@ onBeforeUnmount(() => timer && clearTimeout(timer));
   font-size: var(--type-small);
   color: var(--text-3);
   cursor: pointer;
+}
+/* The sections sit in .imp's gap, not their own margin. */
+.imp > .st-section {
+  margin-bottom: 0;
+}
+.imp-go {
+  margin-top: var(--space-2);
 }
 .imp-apply {
   padding-top: var(--space-4);
