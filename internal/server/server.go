@@ -36,6 +36,7 @@
 //	POST /mcp                  the MCP endpoint: agent tokens only, while Agents is on (internal/mcp)
 //	GET|DELETE /api/auth/identities…, POST …/forward-auth   your linked sign-ins (authz.Identities)
 //	GET  /api/demo             demo clock and seed; demo mode only (session)
+//	POST /api/demo/reset       the Demo Home's day and boards back to the start; demo mode only (admin)
 //	POST /api/actions/plan, POST /api/plans/{id}/approve, GET /api/tasks/{id},
 //	POST /api/tasks/{id}/cancel, GET /api/actions?target=
 //	                           the action engine (session; the policy decides, see action.Engine.Register)
@@ -350,6 +351,7 @@ func New(d Deps) (http.Handler, error) {
 	}
 	if d.Demo != nil {
 		d.Demo.Register(mux, session)
+		registerDemoReset(mux, session, d.Demo, bs, rec, d.Log)
 	}
 	if d.Onboarding != nil {
 		d.Onboarding.Audit = rec

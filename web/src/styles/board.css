@@ -248,6 +248,20 @@ html:has(.brief-tools.stuck) {
 .banner .btn {
   margin-left: auto;
 }
+.banner .banner-acts {
+  margin-left: auto;
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+.banner .banner-acts .btn {
+  margin-left: 0;
+}
+.reset-lead {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--type-small);
+}
 /* Demo mode: solid, not hatched; hatching means last-known values. */
 .banner.demo {
   border: var(--hairline) solid var(--accent-line);

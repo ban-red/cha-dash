@@ -254,7 +254,7 @@ describe('empty and offline', () => {
     expect(brief.find('.wordmark .demo-tag').text()).toBe('Demo');
     expect(brief.find('.brief-side .sr').text()).toContain('Simulated time');
     expect(banner.find('.banner.demo').text()).toContain("You're looking at the Demo Home");
-    await banner.find('.banner.demo button').trigger('click');
+    await banner.findAll('.banner.demo button').find((b) => b.text() === 'Sign out')!.trigger('click');
     expect(onSignOut).toHaveBeenCalledOnce();
     ws.drop();
     vi.advanceTimersByTime(4000);
@@ -264,6 +264,46 @@ describe('empty and offline', () => {
     expect(banner.find('.banner').text()).toContain('Cha Dash hub unreachable');
     // The wordmark keeps saying so.
     expect(brief.find('.wordmark .demo-tag').exists()).toBe(true);
+  });
+
+  it('resets the Demo Home after a confirm, for admins only', async () => {
+    const f = fakeFetch({ 'POST /api/demo/reset': { status: 200, body: { now: '2026-10-03T14:05:00Z' } } });
+    const { mountIn, ui, session } = harness(docs(withIncidents), { demo: true });
+    const onReset = vi.fn();
+    const banner = mountIn(HubBanner, { onReset });
+    const resetButton = () => banner.findAll('.banner.demo button').find((b) => b.text() === 'Reset');
+    await resetButton()!.trigger('click');
+    // Nothing happens before the confirm.
+    expect(f.calls.some((c) => c.path === '/api/demo/reset')).toBe(false);
+    const dialog = document.querySelector('dialog.dlg')!;
+    expect(dialog.textContent).toContain('Reset the Demo Home?');
+    expect(dialog.textContent).toContain('every fix is undone');
+    const confirm = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Reset')!;
+    confirm.click();
+    await flushPromises();
+    expect(f.last('POST', '/api/demo/reset')).toBeDefined();
+    expect(onReset).toHaveBeenCalledOnce();
+    expect(ui.state.toasts.at(-1)?.text).toBe('The Demo Home is back at the start of its day.');
+    await nextTick();
+    expect(document.querySelector('dialog.dlg')).toBeNull();
+
+    // Below admin there's no Reset: the hub would refuse it.
+    session.state.user = { id: 'u2', username: 'op', role: 'operator' };
+    await nextTick();
+    expect(resetButton()).toBeUndefined();
+  });
+
+  it('keeps the confirm open and says so when the reset fails', async () => {
+    fakeFetch({ 'POST /api/demo/reset': { status: 500, body: { error: { code: 'internal', message: 'no' } } } });
+    const { mountIn, ui } = harness(docs(withIncidents), { demo: true });
+    const onReset = vi.fn();
+    const banner = mountIn(HubBanner, { onReset });
+    await banner.findAll('.banner.demo button').find((b) => b.text() === 'Reset')!.trigger('click');
+    [...document.querySelector('dialog.dlg')!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Reset')!.click();
+    await flushPromises();
+    expect(onReset).not.toHaveBeenCalled();
+    expect(ui.state.toasts.at(-1)).toMatchObject({ text: 'Couldn’t reset the Demo Home. Try again.', tone: 'error' });
+    expect(document.querySelector('dialog.dlg')).not.toBeNull();
   });
 
   it('shows no demo marks outside demo mode', () => {

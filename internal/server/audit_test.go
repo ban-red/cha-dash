@@ -104,6 +104,7 @@ func lastAudit(t *testing.T, st *store.Store, action string) (audit.Event, bool)
 // provenElsewhere names, for audited routes this file doesn't call, the
 // test that shows them recording their action.
 var provenElsewhere = map[string]string{
+	"POST /api/demo/reset":                             "TestDemoReset",
 	"POST /api/displays":                               "TestDisplays",
 	"PATCH /api/displays/{id}":                         "TestDisplays",
 	"DELETE /api/displays/{id}":                        "TestDisplays",

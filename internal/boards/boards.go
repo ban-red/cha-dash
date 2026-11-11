@@ -133,6 +133,16 @@ func (s *Service) MakeHome(ctx context.Context, id string) ([]Board, error) {
 	return out, nil
 }
 
+// Reset deletes every board, with its layouts, tiles, dismissals and the
+// displays that show it, so the next List creates the default "Home" and
+// the SPA lays out its starter board again. For the Demo Home's reset.
+func (s *Service) Reset(ctx context.Context) error {
+	return s.st.WriteTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM boards`)
+		return err
+	})
+}
+
 type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }

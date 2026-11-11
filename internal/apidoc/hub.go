@@ -35,6 +35,10 @@ type (
 	dismissedBody struct {
 		Dismissed []string `json:"dismissed"`
 	}
+	// What POST /api/demo/reset answers (internal/server).
+	demoReset struct {
+		Now string `json:"now"`
+	}
 )
 
 func init() {
@@ -46,6 +50,7 @@ func init() {
 		"GET /ws":                             {Summary: "The realtime WebSocket: subscribe to topics.", Upgrade: true},
 		"GET /node":                           {Summary: "chadash-node's channel: a WebSocket with mutual TLS inside, authenticated by the node's pinned key.", Upgrade: true},
 		"GET /api/demo":                       {Summary: "The demo clock and seed; demo mode only.", Resp: demo.Info{}},
+		"POST /api/demo/reset":                {Summary: "Restart the Demo Home's day and put its boards back to the starter Home; demo mode only.", Resp: demoReset{}},
 		"GET /api/config/schema.json":         {Summary: "The config schema: every setting the hub and chadash-node take, from flags and the environment, with its version.", Media: "application/schema+json"},
 		"GET /api/specs/schema/v1beta1.json":  {Summary: "The spec format's JSON Schema, chadash/v1beta1, the same for every hub of a version.", Media: "application/schema+json"},
 		"GET /api/specs/schema/v1alpha1.json": {Summary: "The JSON Schema of chadash/v1alpha1, the spec format before v1beta1, which hubs load through v0.5.x.", Media: "application/schema+json"},

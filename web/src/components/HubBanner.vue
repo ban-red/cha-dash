@@ -3,20 +3,46 @@
  * Hub offline / stale: the page keeps its last-known values under a clear
  * banner. Appears after a short grace period, so a quick reconnect doesn't
  * flash it. Otherwise, in demo mode, a standing note that the page is the
- * Demo Home on its own clock, with a way to sign out of it.
+ * Demo Home on its own clock, with a way to sign out of it and, for admins,
+ * Reset: after a confirm, the hub starts the scripted day again and puts the
+ * boards back to the starter Home (`POST /api/demo/reset`); the page then
+ * reloads its board (`reset`).
  *
  * Above all of those, while test automation is on (`automation`), a
  * standing warning: a key on the hub signs in as the owner without a passkey.
  */
-import { computed } from 'vue';
+import { computed, ref, useId } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
+import { api, ApiError } from '../lib/api';
 import { hhmm, shortDate } from '../lib/format';
 import { useLive } from '../stores/live';
+import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
+import UiDialog from '../ui/Dialog.vue';
 
 defineProps<{ automation?: boolean }>();
-const emit = defineEmits<{ signOut: [] }>();
+const emit = defineEmits<{ signOut: []; reset: [] }>();
 const live = useLive();
+const ui = useUi();
+const uid = useId();
+
+/** Reset is for whoever may edit boards (admins and the owner), as the route is. */
+const canReset = computed(() => ui.can.value.editBoards);
+const confirming = ref(false);
+const resetting = ref(false);
+async function reset(): Promise<void> {
+  resetting.value = true;
+  try {
+    await api('/api/demo/reset', { method: 'POST' });
+    confirming.value = false;
+    emit('reset');
+    ui.toast('The Demo Home is back at the start of its day.');
+  } catch (err) {
+    ui.toast(err instanceof ApiError && err.status === 0 ? 'Can’t reach the hub to reset the Demo Home.' : 'Couldn’t reset the Demo Home. Try again.', 'error');
+  } finally {
+    resetting.value = false;
+  }
+}
 const GRACE_MS = 3000;
 
 const wall = live.wall;
@@ -76,6 +102,16 @@ const reload = () => location.reload();
   <div v-else-if="live.demo.value" class="banner demo" role="note" aria-label="Demo mode">
     <span class="demo-tag">Demo</span>
     <span><b>You're looking at the Demo Home</b>, a simulated lab replaying a scripted day. Its hosts, incidents and fixes are all made up.</span>
-    <UiButton size="sm" @click="emit('signOut')">Sign out</UiButton>
+    <span class="banner-acts">
+      <UiButton v-if="canReset" size="sm" @click="confirming = true">Reset</UiButton>
+      <UiButton size="sm" @click="emit('signOut')">Sign out</UiButton>
+    </span>
+    <UiDialog v-if="confirming" size="sm" title="Reset the Demo Home?" :aria-describedby="`${uid}-d`" @close="confirming = false">
+      <p :id="`${uid}-d`" class="reset-lead">The scripted day starts again: every incident opens again and every fix is undone. The boards go back to the starter Home, so your layout changes are lost. Nothing outside the Demo Home changes.</p>
+      <template #foot>
+        <UiButton :disabled="resetting" @click="confirming = false">Cancel</UiButton>
+        <UiButton variant="primary" :disabled="resetting" @click="reset">Reset</UiButton>
+      </template>
+    </UiDialog>
   </div>
 </template>

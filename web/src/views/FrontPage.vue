@@ -185,6 +185,13 @@ async function demo(): Promise<void> {
   }
 }
 
+/** The Demo Home was reset: its day restarts over the realtime topics; the boards are new, so load Home again. */
+function demoReset(): void {
+  for (const id of Object.keys(live.fixes)) delete live.fixes[id];
+  navigate('/', { replace: true });
+  void board.load();
+}
+
 async function signOut(): Promise<void> {
   live.stop();
   await session.logout();
@@ -275,7 +282,7 @@ onBeforeUnmount(() => {
     <div class="frame">
       <main class="page" aria-label="Front page" :inert="(view.name === 'settings' && ui.can.value.settings) || onboarding.open || undefined">
         <Briefing @sign-out="signOut" />
-        <HubBanner :automation="session.state.automation" @sign-out="signOut" />
+        <HubBanner :automation="session.state.automation" @sign-out="signOut" @reset="demoReset" />
         <NeedsAttention />
         <BoardSurface v-if="board.board.value" :board="board.board.value" />
         <div v-else-if="board.state.status === 'error'" class="banner" role="alert">

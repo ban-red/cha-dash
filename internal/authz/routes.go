@@ -253,6 +253,9 @@ var Routes = []Route{
 	{Pattern: "GET /api/display/ws", Access: DisplayToken},
 	{Pattern: "GET /api/display/icons/{id}", Access: DisplayToken},
 	{Pattern: "GET /api/demo", Access: SignedIn, Token: ScopeGraphRead},
+	// Demo mode only: the Demo Home's day and boards back to the start. Not
+	// in the public demo, which restarts on its own every hour.
+	{Pattern: "POST /api/demo/reset", Access: Admin},
 	{Pattern: "GET /api/boards/{id}/discovery", Access: Viewer, Token: ScopeGraphRead},
 	{Pattern: "PUT /api/boards/{id}/layout", Access: Admin},
 	{Pattern: "POST /api/boards/{id}/home", Access: Admin},

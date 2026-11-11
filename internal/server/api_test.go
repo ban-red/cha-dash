@@ -85,6 +85,7 @@ func TestDemoEndpointsNeedDemoMode(t *testing.T) {
 	c := signIn(t, e)
 	for _, r := range []struct{ method, path string }{
 		{"GET", "/api/demo"},
+		{"POST", "/api/demo/reset"},
 	} {
 		resp := e.request(t, c, r.method, r.path, nil, nil)
 		if resp.StatusCode != http.StatusNotFound || decode(t, resp)["error"].(map[string]any)["code"] != "not_found" {

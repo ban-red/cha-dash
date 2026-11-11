@@ -50,6 +50,7 @@ var Audited = map[string]string{
 	"PUT /api/settings/security":                       "settings.security.update",
 	"PUT /api/settings/agents":                         "settings.agents.update",
 	"PUT /api/settings/dozzle":                         "settings.dozzle.update",
+	"POST /api/demo/reset":                             "demo.reset",
 	"PUT /api/settings/history":                        "settings.history.update",
 	"POST /api/settings/history/clear":                 "settings.history.clear",
 	"POST /api/users":                                  "users.create",
