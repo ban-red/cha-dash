@@ -4,6 +4,10 @@
  * you. Problems are mirrored here as strips (their tiles stay put), down
  * first. When the last one clears, the section collapses on the `move`
  * spring (the CSS token is the spring, sampled into linear()).
+ *
+ * Three strips to a page. With more than that, a search field (every word
+ * must match the title, summary, kind or target) and Previous / Next with
+ * "4–6 of 9". A search starts again at the first page.
  */
 import { computed, ref, watch } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
@@ -17,17 +21,39 @@ import { useLive } from '../stores/live';
 import { canDismiss, canMute, dismiss, isHiddenNow, mute, undismiss, unmute } from '../stores/muted';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
+import UiField from '../ui/Field.vue';
 
 const live = useLive();
 const ui = useUi();
 const all = computed(() => live.problems.value.filter((i) => !isHiddenNow(i)));
-/** Down first, so the first few are the worst; the rest wait behind "Show all". */
-const LIMIT = 3;
-const expanded = ref(false);
-const items = computed(() => (expanded.value ? all.value : all.value.slice(0, LIMIT)));
-const hidden = computed(() => all.value.length - LIMIT);
-watch(hidden, (n) => {
-  if (n <= 0) expanded.value = false;
+/** Down first, so the first page is the worst. */
+const PAGE = 3;
+const query = ref('');
+const page = ref(0);
+/** Search and pages only once there's more than a page. */
+const paged = computed(() => all.value.length > PAGE);
+/** Every word of the query, in the title, summary, kind line or target. */
+const matches = computed(() => {
+  const words = query.value.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || !paged.value) return all.value;
+  return all.value.filter((i) => {
+    const hay = [i.title, i.summary, incidentKicker(i, live.graph.value), i.target].join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+});
+const pages = computed(() => Math.max(1, Math.ceil(matches.value.length / PAGE)));
+watch(query, () => (page.value = 0));
+// A strip that clears can take the last page with it.
+watch(pages, (n) => {
+  if (page.value > n - 1) page.value = n - 1;
+});
+const items = computed(() => (paged.value ? matches.value.slice(page.value * PAGE, page.value * PAGE + PAGE) : all.value));
+/** "4–6 of 9". */
+const range = computed(() => {
+  const n = matches.value.length;
+  if (!n) return '0 of 0';
+  const from = page.value * PAGE + 1;
+  return `${from}–${Math.min(n, from + PAGE - 1)} of ${n}`;
 });
 
 /**
@@ -114,6 +140,20 @@ function workingWords(i: Incident): string {
         <span class="sh-rule" aria-hidden="true"></span>
         <span class="sh-m">mirrored from their sections; your layout doesn't move</span>
       </header>
+      <div v-if="paged" class="attn-tools">
+        <UiField label="Search Needs attention" hide-label class="attn-q" v-slot="{ control }">
+          <input v-bind="control" v-model="query" type="search" placeholder="Search" autocomplete="off" spellcheck="false" />
+        </UiField>
+        <nav class="attn-pager" aria-label="Needs attention pages">
+          <UiButton size="sm" variant="ghost" :disabled="page === 0" @click="page--">Previous</UiButton>
+          <span class="n attn-range" aria-live="polite">{{ range }}</span>
+          <UiButton size="sm" variant="ghost" :disabled="page >= pages - 1" @click="page++">Next</UiButton>
+        </nav>
+      </div>
+      <p v-if="paged && !matches.length" class="sub attn-none">
+        Nothing here matches “{{ query.trim() }}”.
+        <UiButton size="sm" variant="ghost" @click="query = ''">Clear the search</UiButton>
+      </p>
       <TransitionGroup tag="div" name="strip" class="strips">
         <article
           v-for="i in items"
@@ -157,9 +197,6 @@ function workingWords(i: Incident): string {
           </div>
         </article>
       </TransitionGroup>
-      <UiButton v-if="hidden > 0" variant="ghost" class="attn-more" :aria-expanded="expanded" @click="expanded = !expanded">
-        {{ expanded ? 'Show fewer' : `Show all ${all.length}` }}
-      </UiButton>
     </section>
   </Transition>
 </template>
@@ -190,7 +227,31 @@ function workingWords(i: Incident): string {
 .strips {
   position: relative;
 }
-.attn-more {
-  margin-top: var(--space-2);
+.attn-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.attn-tools .attn-q {
+  flex: 1 1 220px;
+  max-width: 360px;
+  margin: 0;
+}
+.attn-pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.attn-range {
+  min-width: 7ch;
+  text-align: center;
+}
+.attn-none {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
 }
 </style>

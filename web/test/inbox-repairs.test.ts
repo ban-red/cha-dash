@@ -137,7 +137,7 @@ describe('problems outside demo mode', () => {
     const hub = fakeFetch(e.routes);
     const h = harness(docs(withIncidents)); // demo off
     const w = h.mountIn(NeedsAttention);
-    await w.find('.attn-more').trigger('click');
+    await w.find('.attn-q input').setValue('homeassistant failed');
     const backup = w.findAll('.strip').find((s) => s.text().includes('Backup of homeassistant failed'))!;
     const act = backup.findAll('.acts button')[1]!;
     expect(act.text()).toBe('Back up homeassistant now T1');

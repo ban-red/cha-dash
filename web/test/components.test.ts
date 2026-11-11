@@ -110,28 +110,69 @@ describe('front page with today’s incidents', () => {
   it('mirrors problems into Needs attention with the suggested action and its tier', async () => {
     const { mountIn } = harness(docs(withIncidents));
     const w = mountIn(NeedsAttention);
-    // The three worst show; the rest wait behind "Show all".
+    // The three worst show; the rest are on the next pages, or a search away.
     expect(w.findAll('.strip')).toHaveLength(3);
     expect(w.find('.sh').text()).toContain('Needs attention · 9');
-    await w.find('.attn-more').trigger('click');
     const strips = w.findAll('.strip');
-    expect(strips).toHaveLength(9);
-    expect(w.find('.attn-more').text()).toBe('Show fewer');
-    const strip = (title: string) => strips.find((s) => s.text().includes(title))!;
+    const strip = async (title: string) => {
+      await w.find('.attn-q input').setValue(title);
+      return w.findAll('.strip').find((s) => s.text().includes(title))!;
+    };
     // Down first, oldest first: Nextcloud in maintenance mode, whose fix is T1; then the guest in internal-error, whose action opens Proxmox.
     expect(strips[0]!.text()).toContain('Nextcloud is stuck in maintenance mode');
     expect(strips[0]!.findAll('.acts button')[1]!.text()).toBe('Turn off maintenance mode T1');
     expect(strips[1]!.text()).toContain('sandbox is in internal-error');
     expect(strips[1]!.find('.k').text()).toBe('VM · sandbox · since 11:20');
     expect(strips[1]!.findAll('.acts button')[1]!.text()).toBe('Open sandbox in Proxmox T0');
-    const pbs = strip('PBS datastore is filling up');
+    const pbs = await strip('PBS datastore is filling up');
     expect(pbs.find('.k').text()).toBe('Backups · since 02:44');
     expect(pbs.find('[role="meter"]').attributes('aria-valuetext')).toBe('92%, threshold 90%');
     const act = pbs.findAll('.acts button')[1]!;
     expect(act.text()).toBe('Prune per policy T2');
-    expect(strip('stork is running out of memory').find('.spark').exists()).toBe(true);
+    expect((await strip('stork is running out of memory')).find('.spark').exists()).toBe(true);
     // A backup v0.1 can only report: its action opens the backup jobs.
-    expect(strip("Backups on wren couldn't reach pbs-magpie").findAll('.acts button')[1]!.text()).toBe('Open the backup jobs in Proxmox T0');
+    expect((await strip("Backups on wren couldn't reach pbs-magpie")).findAll('.acts button')[1]!.text()).toBe('Open the backup jobs in Proxmox T0');
+  });
+
+  it('pages Needs attention three at a time and searches it', async () => {
+    const { mountIn, ui } = harness(docs(withIncidents));
+    const w = mountIn(NeedsAttention);
+    const titles = () => w.findAll('.strip .t').map((t) => t.text());
+    const button = (label: string) => w.findAll('.attn-pager button').find((b) => b.text() === label)!;
+    expect(w.find('.attn-range').text()).toBe('1–3 of 9');
+    expect(button('Previous').attributes('disabled')).toBeDefined();
+    const first = titles();
+    await button('Next').trigger('click');
+    expect(w.find('.attn-range').text()).toBe('4–6 of 9');
+    expect(titles()).toHaveLength(3);
+    expect(titles().some((t) => first.includes(t))).toBe(false);
+    await button('Next').trigger('click');
+    expect(w.find('.attn-range').text()).toBe('7–9 of 9');
+    expect(button('Next').attributes('disabled')).toBeDefined();
+
+    // Every word must match; a search starts at the first page.
+    const q = w.find('.attn-q input');
+    await q.setValue('backup wren');
+    expect(w.find('.attn-range').text()).toBe('1–1 of 1');
+    expect(titles()).toEqual(["Backups on wren couldn't reach pbs-magpie"]);
+    // The kind line counts: "VM · sandbox".
+    await q.setValue('vm sandbox');
+    expect(titles()).toEqual(['sandbox is in internal-error']);
+    await q.setValue('zebra');
+    expect(w.findAll('.strip')).toHaveLength(0);
+    expect(w.find('.attn-none').text()).toContain('Nothing here matches “zebra”.');
+    await w.find('.attn-none button').trigger('click');
+    expect(w.find('.attn-range').text()).toBe('1–3 of 9');
+    expect(ui.state.inboxOpen).toBe(false);
+  });
+
+  it('shows no search or pages for three or fewer', () => {
+    const d = docs(withIncidents);
+    const keep = new Set(Object.values(d.inbox.incidents).filter((i) => i.class !== 'repair' && i.status === 'open').slice(0, 2).map((i) => i.id));
+    for (const id of Object.keys(d.inbox.incidents)) if (!keep.has(id)) delete d.inbox.incidents[id];
+    const w = harness(d).mountIn(NeedsAttention);
+    expect(w.findAll('.strip').length).toBeLessThanOrEqual(3);
+    expect(w.find('.attn-tools').exists()).toBe(false);
   });
 
   it('runs T1 straight away and asks to hold for T2, both through the engine', async () => {
@@ -139,13 +180,14 @@ describe('front page with today’s incidents', () => {
     const e = engine();
     fakeFetch(e.routes);
     const w = mountIn(NeedsAttention);
-    await w.find('.attn-more').trigger('click');
     const strip = (title: string) => w.findAll('.strip').find((s) => s.text().includes(title))!;
+    await w.find('.attn-q input').setValue('PBS datastore');
     await strip('PBS datastore is filling up').findAll('.acts button')[1]!.trigger('click');
     await flushPromises();
     expect(ui.state.confirm?.action.id).toBe('pbs.datastore.prune');
     expect(e.approvals).toHaveLength(0);
     ui.cancelConfirm();
+    await w.find('.attn-q input').setValue('homeassistant failed');
     await strip('Backup of homeassistant failed').findAll('.acts button')[1]!.trigger('click');
     await flushPromises();
     expect(e.approvals).toHaveLength(1);

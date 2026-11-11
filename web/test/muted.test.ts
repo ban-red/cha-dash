@@ -100,10 +100,10 @@ describe('Needs attention', () => {
   it('hides a warning with Hide, with an Undo, and keeps critical problems unhideable', async () => {
     const h = harness(docs(withIncidents));
     const w = h.mountIn(NeedsAttention);
-    await w.find('.attn-more').trigger('click');
     expect(w.find('.sh').text()).toContain('Needs attention · 9');
     const strips = w.findAll('.strip');
     expect(strips[0]!.findAll('.acts button').map((b) => b.text())).not.toContain('Hide for good'); // down: Nextcloud
+    await w.find('.attn-q input').setValue('PBS datastore');
     const hide = pbs(w)!.findAll('.acts button').find((b) => b.text() === 'Hide for good')!;
     await hide.trigger('click');
     expect(pbs(w)).toBeUndefined();
@@ -118,7 +118,6 @@ describe('Needs attention', () => {
   it('dismisses anything, critical ones too, with an Undo', async () => {
     const h = harness(docs(withIncidents));
     const w = h.mountIn(NeedsAttention);
-    await w.find('.attn-more').trigger('click');
     const first = w.findAll('.strip')[0]!;
     const title = first.find('.t').text();
     await first.findAll('.acts button').find((b) => b.text() === 'Dismiss')!.trigger('click');
