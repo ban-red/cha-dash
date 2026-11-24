@@ -213,7 +213,7 @@ func Bind(fs *flag.FlagSet, getenv func(string) string) *Loader {
 	fs.BoolVar(&l.demoPublic, "demo-public", demoPublic, "host the demo for anyone: visitors are signed in as an operator and can change nothing but the simulator; needs --demo (env CHADASH_DEMO_PUBLIC)")
 	fs.StringVar(&l.demoAt, "demo-at", env("CHADASH_DEMO_AT", "local"), "demo clock: local (start at 14:05, shown as the local time), a time of day (HH:MM[:SS], UTC) on the demo's day, or now to follow the real clock in UTC (env CHADASH_DEMO_AT)")
 	fs.StringVar(&l.demoSeed, "demo-seed", env("CHADASH_DEMO_SEED", "1"), "demo simulator seed (env CHADASH_DEMO_SEED)")
-	fs.StringVar(&l.history, "history", env("CHADASH_HISTORY", "standard"), "metrics history to keep: off, standard (48 hours by the minute, 14 days by the quarter hour) or long-term (also hourly for a year, daily forever); Settings → History wins, except over off (env CHADASH_HISTORY)")
+	fs.StringVar(&l.history, "history", env("CHADASH_HISTORY", "standard"), "metrics history to keep: off, standard (48 hours by the minute, 14 days by the quarter hour) or long-term (also hourly for a year, daily forever); Settings → Retention wins, except over off (env CHADASH_HISTORY)")
 	fs.StringVar(&l.historyDir, "history-dir", env("CHADASH_HISTORY_DIR", ""), "directory for history.db; default the data dir (env CHADASH_HISTORY_DIR)")
 	fs.StringVar(&l.metricsListen, "metrics-listen", env("CHADASH_METRICS_LISTEN", ""), "address for /metrics (Prometheus) on a listener of its own, e.g. 127.0.0.1:3697; empty turns it off (env CHADASH_METRICS_LISTEN)")
 	l.metricsToken = env("CHADASH_METRICS_TOKEN", "")

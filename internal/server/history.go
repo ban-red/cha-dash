@@ -320,7 +320,7 @@ const historyMinLimit = 64 << 20
 // new hub sees what a typical one grows to.
 const historyEstimateFloor = 300
 
-// registerHistorySettings mounts Settings → History (admin).
+// registerHistorySettings mounts Settings → Retention (admin).
 //
 //	GET  /api/settings/history         → historySettings
 //	PUT  /api/settings/history         {level?, max_bytes?, exclude?, exclude_keys?, keep?} → historySettings; 409 history_locked

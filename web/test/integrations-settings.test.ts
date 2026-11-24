@@ -8,6 +8,7 @@ import { route, syncRoute } from '../src/lib/router';
 import { choices, clean, fieldLabel, initialValue, kindOf, secretPaths, validate, type JsonSchema } from '../src/lib/schema';
 import { groupCatalog, isWrite, normalizeGrant } from '../src/model/integrations';
 import { resetIntegrations } from '../src/stores/integrations';
+import { onboarding } from '../src/onboarding/state';
 import { fakeFetch } from './fake-fetch';
 import { harness } from './harness';
 
@@ -197,9 +198,10 @@ describe('the schema subset', () => {
 });
 
 describe('groupCatalog', () => {
-  it('orders groups as the Add list does, and puts the uncategorised last', () => {
-    const g = groupCatalog([{ id: 'a', category: 'files' }, { id: 'b' }, { id: 'c', category: 'media' }, { id: 'd', category: 'unheard-of' }]);
+  it('orders groups as the Add list does, what the home runs on first, and puts the uncategorised last', () => {
+    const g = groupCatalog([{ id: 'a', category: 'files' }, { id: 'b' }, { id: 'c', category: 'media' }, { id: 'd', category: 'unheard-of' }, { id: 'e', category: 'hosts' }]);
     expect(g.map((x) => [x.label, x.items.map((i) => i.id)])).toEqual([
+      ['Hosts & backups', ['e']],
       ['Media', ['c']],
       ['Files & notes', ['a']],
       ['Other', ['b', 'd']],
@@ -222,6 +224,29 @@ describe('Settings → Integrations', () => {
     expect(rows[1]).toContain('Reading');
   });
 
+  it('keeps the list the pane: rarely changed settings fold under More, and an empty list has one Add', async () => {
+    hub({
+      'GET /api/integrations/instances': { status: 200, body: [] },
+      'GET /api/settings/dozzle': { status: 200, body: { url: '' } },
+      'GET /api/specs/installed': { status: 404, body: { error: { code: 'not_found', message: 'no such endpoint' } } },
+    });
+    const h = harness();
+    h.session.state.user = { id: 'u1', username: 'o', role: 'owner' };
+    h.mountIn(IntegrationsPane);
+    await flushPromises();
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    const adds = [...document.body.querySelectorAll('a, button')].filter((b) => b.textContent?.trim() === 'Add integration');
+    expect(adds).toHaveLength(1);
+    const more = document.querySelector<HTMLDetailsElement>('details.st-more')!;
+    expect(more.open).toBe(false);
+    expect(more.querySelector('summary')!.textContent).toContain('Dozzle');
+    expect(more.textContent).toContain('Dozzle’s address');
+    // A hub that doesn't serve installed specs (demo mode) shows no error for them.
+    expect(more.textContent).not.toContain('no such endpoint');
+    expect(more.textContent).not.toContain('Installed specs');
+  });
+
   it('shows the catalog to add from', async () => {
     hub();
     history.replaceState(null, '', '/settings/integrations/new');
@@ -229,10 +254,10 @@ describe('Settings → Integrations', () => {
     const h = harness();
     h.mountIn(IntegrationsPane);
     await flushPromises();
-    // Grouped by category, in the Add list's order: Media before Monitoring.
-    expect([...document.body.querySelectorAll('.cat-h')].map((t) => t.firstChild?.textContent)).toEqual(['Media', 'Monitoring']);
-    expect([...document.body.querySelectorAll('.cat-card .t')].map((t) => t.textContent)).toEqual(['Plex', 'Checks']);
-    (document.body.querySelectorAll('.cat-card')[1] as HTMLAnchorElement).click();
+    // Grouped by category, in the Add list's order: Monitoring before Media.
+    expect([...document.body.querySelectorAll('.cat-h')].map((t) => t.firstChild?.textContent)).toEqual(['Monitoring', 'Media']);
+    expect([...document.body.querySelectorAll('.cat-card .t')].map((t) => t.textContent)).toEqual(['Checks', 'Plex']);
+    (document.body.querySelectorAll('.cat-card')[0] as HTMLAnchorElement).click();
     expect(route.value.path).toBe('/settings/integrations/new/checks');
   });
 
@@ -321,6 +346,40 @@ describe('Settings → Integrations', () => {
       secrets: { token: 'abcdefgh1234' },
     });
     expect(route.value.path).toBe('/settings/integrations/i9');
+  });
+
+  it('from the first-run wizard, saving a new one goes back to the wizard', async () => {
+    hub();
+    onboarding.open = true;
+    try {
+      await editor({ integrationId: 'plex' });
+      await typeInto('f-url', 'https://plex.lan:32400');
+      await typeInto('f-token', 'abcdefgh1234');
+      button('Save').click();
+      await flushPromises();
+      expect(route.value.path).toBe('/');
+    } finally {
+      onboarding.open = false;
+    }
+  });
+
+  it('puts the recipe first while adding, since making the credential is step 1; editing keeps the form first', async () => {
+    const RECIPE = { title: 'A read-only token', summary: 'S', access: 'read-only', params: [], steps: [{ title: 'Step', blocks: [{ kind: 'text', text: 'x' }] }], notes: [], fills: {}, grants: [] };
+    hub({
+      'GET /api/integrations/catalog': { status: 200, body: [{ id: 'plex', name: 'Plex', version: '1.0.0', tier: 0, category: 'media', config_schema: PLEX_SCHEMA, recipe: RECIPE }] },
+    });
+    const add = await editor({ integrationId: 'plex' });
+    expect(document.querySelector('.ed-grid')!.classList.contains('recipe-first')).toBe(true);
+    // Step 1 isn't done just because the form has defaults (the TLS mode): typing the credential does it.
+    const states = () => [...document.querySelectorAll('.ed-steps li')].map((li) => li.className);
+    expect(states()).toEqual(['now', 'next', 'next']);
+    await typeInto('f-token', 'abcdefgh1234');
+    expect(states()[0]).toBe('done');
+    add.w.unmount();
+    resetIntegrations();
+    await editor({ instanceRef: 'i1' });
+    expect(document.querySelector('.ed-grid.has-recipe')).not.toBeNull();
+    expect(document.querySelector('.ed-grid')!.classList.contains('recipe-first')).toBe(false);
   });
 
   it('edits lists of objects (Checks targets)', async () => {

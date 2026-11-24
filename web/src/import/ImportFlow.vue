@@ -6,7 +6,7 @@
  * files didn't hold, a picture of the board, and Apply, which applies
  * exactly the plan on screen or says what changed.
  *
- * Used by Settings → Bring in → Import and by the first-run wizard, which
+ * Used by Settings → Import & discover → Import and by the first-run wizard, which
  * listens for `applied`. Files are never parsed here; the hub does it. A
  * key typed here goes to the hub over this same-origin request and comes
  * back only as a field name.

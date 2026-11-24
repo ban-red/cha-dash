@@ -532,17 +532,21 @@ describe('roles', () => {
     expect(['owner', 'admin', 'operator', 'viewer', 'household'].map((r) => [0, 1, 2, 3, 4].filter((n) => p(r).act(`T${n}`)).length)).toEqual([5, 4, 3, 1, 1]);
     expect(p('household').act('T1', true)).toBe(true);
     expect(p('household').inbox).toBe(false);
-    // Below admin, Settings is your passkeys only; integrations, the wizard and decisions are admin.
+    // Below admin, Settings is your own things; integrations, the wizard and decisions are admin.
     for (const r of ['operator', 'viewer', 'household']) {
       expect(p(r).settings).toBe(true);
-      // Updates and Backups are viewer and up (reading viewer+, acting operator+); the timeline is every role's.
-      expect(p(r).panes).toEqual(r === 'household' ? ['security', 'notifications', 'tokens', 'general', 'timeline'] : ['security', 'notifications', 'tokens', 'general', 'updates', 'backups', 'timeline']);
+      // In the nav's order. Backup health and Updates are viewer and up (reading viewer+, acting operator+); the timeline is every role's.
+      expect(p(r).panes).toEqual(
+        r === 'household' ? ['notifications', 'timeline', 'tokens', 'account', 'general'] : ['backups', 'updates', 'notifications', 'timeline', 'tokens', 'account', 'general'],
+      );
       expect(p(r).integrations).toBe(false);
       expect(p(r).editBoards).toBe(false);
       expect(p(r).decide).toBe(false);
     }
     expect(p('admin').integrations && p('admin').decide).toBe(true);
-    expect(p('admin').panes).toEqual(['integrations', 'stacks', 'nodes', 'updates', 'backups', 'import', 'backup', 'history', 'timeline', 'users', 'audit', 'notifications', 'tokens', 'displays', 'security', 'general']);
+    expect(p('admin').panes).toEqual(['integrations', 'import', 'backups', 'stacks', 'nodes', 'updates', 'notifications', 'timeline', 'audit', 'users', 'tokens', 'displays', 'backup', 'history', 'account', 'general']);
+    // Sign-in and Security are the owner's.
+    expect(p('owner').panes).toEqual(['integrations', 'import', 'backups', 'stacks', 'nodes', 'updates', 'notifications', 'timeline', 'audit', 'users', 'signin', 'tokens', 'displays', 'security', 'backup', 'history', 'account', 'general']);
     expect(p('admin').securitySettings).toBe(false);
     expect(p('owner').securitySettings).toBe(true);
     expect(p('someone-new').role).toBe('viewer');
@@ -570,7 +574,7 @@ describe('roles', () => {
     expect(o.ui.canRun(inc).hidden).toBe(true);
   });
 
-  it('household sees boards only: no Needs attention, no Inbox, no Edit layout, Settings only for passkeys', async () => {
+  it('household sees boards only: no Needs attention, no Inbox, no Edit layout, Settings only for their own things', async () => {
     const h = start({ role: 'household' });
     const na = h.mountIn(NeedsAttention);
     expect(na.find('.attn-sec').exists()).toBe(false);
@@ -589,17 +593,24 @@ describe('roles', () => {
       do: { openInbox: vi.fn(), toggleEdit: vi.fn(), openBoard: vi.fn(), reveal: vi.fn(), openSettings: vi.fn(), addIntegration: vi.fn(), setTheme: vi.fn(), signOut: vi.fn() },
     });
     expect(cmds.filter((c) => ['Inbox', 'Integrations'].includes(c.group) || c.id === 'inbox' || c.id === 'edit')).toEqual([]);
-    expect(cmds.filter((c) => c.group === 'Settings').map((c) => c.id)).toEqual(['settings:notifications', 'settings:tokens', 'settings:security', 'settings:general']);
+    expect(cmds.filter((c) => c.group === 'Settings').map((c) => c.id)).toEqual(['settings:notifications', 'settings:timeline', 'settings:tokens', 'settings:account', 'settings:general', 'settings:account:passkey']);
     h.ui.openSettings('security');
-    expect(route.value.path).toBe('/settings/security');
+    expect(route.value.path).toBe('/');
+    h.ui.openSettings('account');
+    expect(route.value.path).toBe('/settings/account');
     expect(cmds.some((c) => c.id === 'signout')).toBe(true);
   });
 
   it('⌘K lists the Users and Audit panes for owners and admins only; everyone gets their passkeys', () => {
     const d = { openInbox: vi.fn(), toggleEdit: vi.fn(), openBoard: vi.fn(), reveal: vi.fn(), openSettings: vi.fn(), addIntegration: vi.fn(), setTheme: vi.fn(), signOut: vi.fn() };
     const ids = (role: string) => buildCommands({ can: permissions(role), do: d }).filter((c) => c.group === 'Settings').map((c) => c.id);
-    expect(ids('admin')).toEqual(['settings:integrations', 'settings:stacks', 'settings:import', 'settings:import:discover', 'settings:import:history', 'settings:backup', 'settings:users', 'settings:audit', 'settings:notifications', 'settings:tokens', 'settings:displays', 'settings:security', 'settings:general']);
-    expect(ids('operator')).toEqual(['settings:notifications', 'settings:tokens', 'settings:security', 'settings:general']);
-    expect(ids('household')).toEqual(['settings:notifications', 'settings:tokens', 'settings:security', 'settings:general']);
+    const tasks = ['settings:import:config', 'settings:import:discover', 'settings:import:history', 'settings:backup:restore', 'settings:account:passkey'];
+    expect(ids('owner')).toEqual([...permissions('owner').panes.map((p) => `settings:${p}`), ...tasks]);
+    expect(ids('admin')).toEqual([...permissions('admin').panes.map((p) => `settings:${p}`), ...tasks]);
+    expect(ids('admin')).toContain('settings:users');
+    expect(ids('admin')).toContain('settings:audit');
+    expect(ids('admin')).not.toContain('settings:security');
+    expect(ids('operator')).toEqual(['settings:backups', 'settings:updates', 'settings:notifications', 'settings:timeline', 'settings:tokens', 'settings:account', 'settings:general', 'settings:account:passkey']);
+    expect(ids('household')).toEqual(['settings:notifications', 'settings:timeline', 'settings:tokens', 'settings:account', 'settings:general', 'settings:account:passkey']);
   });
 });

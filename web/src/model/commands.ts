@@ -14,6 +14,7 @@ import { safeUrl, type Action, type GraphDoc, type InboxDoc, type Incident, type
 import type { Instance } from './integrations';
 import { navigate, printPath, type SettingsPane } from '../lib/router';
 import type { Permissions } from './roles';
+import { ORDER, PANES } from './settingsNav';
 
 export type CommandGroup = 'Run' | 'Actions' | 'Inbox' | 'Boards' | 'Resources' | 'Integrations' | 'Settings' | 'Theme' | 'Account';
 
@@ -245,19 +246,13 @@ export function buildCommands(ctx: CommandContext): Command[] {
   out.push({ id: 'integration:add', group: 'Integrations', label: 'Add an integration', keywords: 'connect new integration', run: d.addIntegration });
 
   out.push(
-    { id: 'settings:integrations', group: 'Settings', label: 'Settings: Integrations', keywords: 'connections tokens keys', run: () => d.openSettings('integrations') },
-    { id: 'settings:stacks', group: 'Settings', label: 'Settings: Stacks', keywords: 'compose docker deploy rollback adopt yaml', run: () => d.openSettings('stacks') },
-    { id: 'settings:import', group: 'Settings', label: 'Import a config…', keywords: 'bring in homepage homarr yaml services.yaml docker.yaml migrate', run: () => d.openSettings('import') },
+    // Every pane by its name in the nav (model/settingsNav.ts), then the tasks inside them.
+    ...ORDER.map((id) => ({ id: `settings:${id}`, group: 'Settings' as const, label: `Settings: ${PANES[id].label}`, keywords: `${PANES[id].note} ${PANES[id].keywords}`, run: () => d.openSettings(id) })),
+    { id: 'settings:import:config', group: 'Settings', label: 'Import a config…', keywords: 'bring in homepage homarr yaml services.yaml docker.yaml migrate', run: () => d.openSettings('import') },
     { id: 'settings:import:discover', group: 'Settings', label: 'Discover…', keywords: 'bring in find scan services leads docker hosts', run: () => d.openSettings('import', 'discover') },
     { id: 'settings:import:history', group: 'Settings', label: 'Import history', keywords: 'bring in revert undo imports', run: () => d.openSettings('import', 'history') },
-    { id: 'settings:backup', group: 'Settings', label: 'Restore a backup…', keywords: 'settings backup export import restore yaml home file secrets', run: () => d.openSettings('backup') },
-    { id: 'settings:users', group: 'Settings', label: 'Settings: Users', keywords: 'people roles accounts household owner admin', run: () => d.openSettings('users') },
-    { id: 'settings:audit', group: 'Settings', label: 'Settings: Audit', keywords: 'log history who did what actions', run: () => d.openSettings('audit') },
-    { id: 'settings:notifications', group: 'Settings', label: 'Settings: Notifications', keywords: 'push ntfy webhook alerts phone devices', run: () => d.openSettings('notifications') },
-    { id: 'settings:tokens', group: 'Settings', label: 'Settings: API tokens', keywords: 'api bearer script automation curl scopes', run: () => d.openSettings('tokens') },
-    { id: 'settings:displays', group: 'Settings', label: 'Settings: Displays', keywords: 'wall tablet kiosk screen tv display', run: () => d.openSettings('displays') },
-    { id: 'settings:security', group: 'Settings', label: 'Settings: Security', keywords: 'passkeys webauthn touch id face id step-up', run: () => d.openSettings('security') },
-    { id: 'settings:general', group: 'Settings', label: 'Settings: General', keywords: 'time format 12 hour 24 hour clock am pm display device', run: () => d.openSettings('general') },
+    { id: 'settings:backup:restore', group: 'Settings', label: 'Restore a backup…', keywords: 'settings backup export import restore yaml home file secrets', run: () => d.openSettings('backup') },
+    { id: 'settings:account:passkey', group: 'Settings', label: 'Add a passkey…', keywords: 'passkey webauthn touch id face id security key sign in', run: () => d.openSettings('account') },
   );
 
   for (const t of THEMES) {

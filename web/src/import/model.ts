@@ -67,7 +67,7 @@ const HIDDEN: readonly SourceInfo[] = [
     id: 'discovery',
     name: 'Discovery',
     maxBytes: 256 << 10,
-    where: 'Settings › Bring in › Discover',
+    where: 'Settings › Import & discover › Discover',
     roles: [{ key: 'leads_json', file: 'leads.json', required: true, binary: false, what: 'The leads you picked' }],
   },
 ];

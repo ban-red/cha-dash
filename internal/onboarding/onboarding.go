@@ -5,7 +5,7 @@
 //	GET  /api/onboarding            {status, step, show, sidecar, updated_at}
 //	PUT  /api/onboarding            {status: started|skipped|done, step?} → the same
 //	POST /api/onboarding/discover   {sidecar?, docker?, hosts?, urls?} → {found, checked}
-//	POST /api/discover              the same, for Settings → Bring in → Discover
+//	POST /api/discover              the same, for Settings → Import & discover → Discover
 //	GET  /api/discover/dismissed    hub-wide lead dismissals (dismissals.go), and dismiss / restore
 //
 // status is new (never opened), started (open, or closed to finish later),

@@ -25,7 +25,7 @@ const (
 	ExcludeKeysKey = "history.exclude_keys"
 )
 
-// KeepChoices are the retentions Settings → History offers a tier, shortest
+// KeepChoices are the retentions Settings → Retention offers a tier, shortest
 // first; 0 is forever. Any value between the first and the last is allowed.
 var KeepChoices = [...][]time.Duration{
 	Minute:  {6 * time.Hour, 12 * time.Hour, day, 2 * day, 7 * day, 14 * day},

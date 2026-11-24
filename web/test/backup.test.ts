@@ -324,8 +324,8 @@ describe('Settings → Backup', () => {
     await new Promise((r) => setTimeout(r, 0));
     await flushPromises();
     const nav = [...document.querySelectorAll('.st-nav a')].map((a) => [a.textContent, a.getAttribute('aria-current')]);
-    expect(nav).toContainEqual(['Backupexport and restore', 'page']);
-    expect(document.querySelector('#settings-h')?.textContent).toBe('Backup');
+    expect(nav).toContainEqual(['Export & restore', 'page']);
+    expect(document.querySelector('#settings-h')?.textContent).toBe('Export & restore');
     expect(document.querySelector('.bk-out')).not.toBeNull();
   });
 

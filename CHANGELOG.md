@@ -20,8 +20,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- **Settings is easier to find your way around.** The nav is six plain groups (Home, Docker, Activity, Access, This hub, You) with one-line names, and **Find a setting** above it narrows the list by what each pane holds: type "passkey" and only Account is left. Names say what's inside: Backups is now **Backup health**, Backup **Export & restore**, History **Retention**, Bring in **Import & discover**, General **Preferences**, Displays **Wall displays**, Audit **Audit log**. ⌘K has a command for every pane. Old links still open the same pages.
+- **Security is three panes.** **Account** holds your passkeys and linked sign-ins, for every role. **Sign-in** (the owner's) holds the identity provider, forward-auth and roles from groups. **Security** (the owner's) keeps the security level, step-up and Agents. "Where Cha Dash runs" moved to Nodes. A link to Settings → Security from before opens Account for everyone but the owner.
+- **Integrations shows your integrations first.** Dozzle's address and installed specs fold under **More** at the end, and a hub that doesn't serve installed specs (demo mode) no longer shows an error for them. With nothing connected there's one Add integration, not two.
+- **Adding an integration reads in step order.** On a wide screen the recipe for the credential (step 1) is on the left and the form on the right, and step 1 is only ticked once you've filled something in, not straight away.
+- **The first-run wizard's "Add one by one" matches Settings.** Same groups, same logos, hosts and network first in both. Save an integration from the wizard and you're back in the wizard for the next one, instead of having to close Settings.
 - **New boards start as Bento,** their sections packed together to fill the gaps, instead of in bands. The Demo Home's board also leads with an Intro section: the family's calendar for the week. Press Reset in the Demo banner to get it on an existing demo.
-- **Docker has its own group in Settings,** after Connect: Stacks, Nodes and Updates.
+- **Docker has its own group in Settings:** Stacks, Nodes and Updates.
 - **The Demo Home's token repair is on Prowlarr now,** not Plex: "Prowlarr rejected its API key" from 13:27 to 18:00. Plex plays live all day, with a lunchtime audience as well as the evening one.
 - **Hide for good** is the new name for Hide on a Needs attention warning. As before, it hides the warning on this device until it turns critical.
 

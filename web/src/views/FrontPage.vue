@@ -235,7 +235,7 @@ function noteProviderReturn(): void {
   if (back.error) ui.toast(oidcErrorWords(back.error), 'error', 8000);
   else if (back.result === 'step_up') ui.toast('Confirmed it’s you. Start what you were doing again; it won’t ask for 5 minutes.');
   else if (back.result === 'linked') ui.toast('Linked. You can sign in with it now.');
-  else if (back.result === 'tested') ui.toast('Test sign-in done. The result is in Settings → Security → Sign-in.');
+  else if (back.result === 'tested') ui.toast('Test sign-in done. The result is in Settings → Sign-in.');
 }
 
 /** A notification's link: `/?incident=<id>` opens the Inbox on it, `/?inbox=1` the Inbox. The query then goes. */

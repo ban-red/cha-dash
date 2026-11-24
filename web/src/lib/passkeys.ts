@@ -1,7 +1,7 @@
 /**
  * Passkeys against the hub (internal/auth, go-webauthn; discoverable
  * credentials, usernameless sign-in). Loaded on demand: the doors and
- * Settings → Security import this when it's needed, so the WebAuthn code never
+ * Settings → Account import this when it's needed, so the WebAuthn code never
  * rides in the initial bundle.
  *
  *   POST /api/auth/passkeys/register/begin   → {publicKey}            (owner)

@@ -1,6 +1,6 @@
 // Package displays serves wall tablets and TVs (v0.5, wave 33;
 // docs/plan/15-v0.5.md, "Wave 33: how displays work"): admins make and
-// revoke displays in Settings → Displays, and a display reads its one board
+// revoke displays in Settings → Wall displays, and a display reads its one board
 // through its own routes under /api/display. internal/auth stores displays
 // and checks their secrets; internal/authz's table decides who may call
 // each route; internal/server narrows the display's socket to its board.

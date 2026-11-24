@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings → Security → Linked sign-ins (every role): the identity
+ * Settings → Account → Linked sign-ins (every role): the identity
  * provider accounts and proxy usernames that sign in as you.
  *
  * Link: confirm it's you (a step-up), then the browser goes to the
@@ -71,7 +71,7 @@ async function linkProvider(): Promise<void> {
   linkError.value = '';
   // Linking needs a fresh step-up; the hub checks it when the browser arrives.
   if (!(await ui.stepUp('Link a sign-in to your account'))) return;
-  browser.go(oidcStartURL({ link: true, returnTo: '/settings/security' }));
+  browser.go(oidcStartURL({ link: true, returnTo: '/settings/account' }));
 }
 
 async function linkProxy(): Promise<void> {

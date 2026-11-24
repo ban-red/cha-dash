@@ -19,10 +19,10 @@ import (
 const day = 24 * time.Hour
 
 // DefaultKeep is how long incident events are kept until an admin chooses
-// otherwise in Settings → History (decision 10).
+// otherwise in Settings → Retention (decision 10).
 const DefaultKeep = 90 * day
 
-// KeepChoices are the retentions Settings → History offers, shortest first.
+// KeepChoices are the retentions Settings → Retention offers, shortest first.
 var KeepChoices = []time.Duration{7 * day, 30 * day, 90 * day, 180 * day, 365 * day}
 
 // KeepKey is the hub database's settings row for the retention an admin

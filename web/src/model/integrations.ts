@@ -46,15 +46,15 @@ export interface CatalogEntry {
   installed?: boolean;
 }
 
-/** The Add list's groups, in order. The hub sends the id; the words live here. */
+/** The Add list's groups, in order: what the home runs on first. The hub sends the id; the words live here. Settings and the first-run wizard both use them. */
 export const CATEGORIES: { id: string; label: string; note: string }[] = [
-  { id: 'media', label: 'Media', note: 'servers and requests' },
-  { id: 'automation', label: 'Media automation', note: 'libraries and indexers' },
-  { id: 'downloads', label: 'Downloads', note: 'torrent and usenet clients' },
   { id: 'hosts', label: 'Hosts & backups', note: 'servers, containers, backups' },
   { id: 'network', label: 'Network', note: 'DNS, routers, proxies' },
   { id: 'monitoring', label: 'Monitoring', note: 'uptime and checks' },
   { id: 'home', label: 'Home', note: 'automation, cameras, weather' },
+  { id: 'media', label: 'Media', note: 'servers and requests' },
+  { id: 'automation', label: 'Media automation', note: 'libraries and indexers' },
+  { id: 'downloads', label: 'Downloads', note: 'torrent and usenet clients' },
   { id: 'files', label: 'Files & notes', note: 'photos, documents, bookmarks' },
 ];
 

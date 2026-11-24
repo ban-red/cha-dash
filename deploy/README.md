@@ -107,7 +107,7 @@ services:
 | `CHADASH_DATA_DIR` | `/data` | The data directory. Leave it alone in Docker; mount a volume at `/data` instead |
 | `CHADASH_LISTEN` | `:3696` | The address inside the container. Leave it alone in Docker; change the published port instead |
 | `CHADASH_NODE_PAIRING_FILE` | none (`/pairing/token` in `compose.yaml`) | Turns on pairing for the local node: the hub writes a pairing token there on first run, in the volume it shares with `chadash-node`, and a fresh one each time a node pairs or is revoked. Empty: no node can pair |
-| `CHADASH_HISTORY` | `standard` | Metrics history to keep in `history.db`: `standard` (48 hours by the minute, 14 days by the quarter hour, tens of MB), `long-term` (also hourly for a year and daily forever) or `off` (nothing on disk; sparklines start empty after a restart). Settings → History changes it at once and wins over this, except that `off` here leaves history out altogether. While history is kept, integrations are read once a minute even with no tab open (5 minutes when off) |
+| `CHADASH_HISTORY` | `standard` | Metrics history to keep in `history.db`: `standard` (48 hours by the minute, 14 days by the quarter hour, tens of MB), `long-term` (also hourly for a year and daily forever) or `off` (nothing on disk; sparklines start empty after a restart). Settings → Retention changes it at once and wins over this, except that `off` here leaves history out altogether. While history is kept, integrations are read once a minute even with no tab open (5 minutes when off) |
 | `CHADASH_HISTORY_DIR` | the data directory | Where `history.db` lives, for example on an SSD when `/data` is on an SD card. Deleting it loses history and nothing else |
 | `CHADASH_METRICS_LISTEN` | off | An address for `/metrics` in the Prometheus format, on a listener of its own, such as `127.0.0.1:3697`: every series' current value, each resource's health, and the hub's own memory. Anyone who can reach it reads all of that, so bind it to a private address, or set a token |
 | `CHADASH_METRICS_TOKEN` | none | A bearer token Prometheus must send (`authorization: {credentials: …}` in its scrape config). Environment only |
@@ -445,7 +445,7 @@ services:
 
 A `bypass` rule in Authelia's `access_control` for the same paths works too.
 
-To have Cha Dash trust the user the middleware signed in, turn on forward-auth in Settings → Security → Sign-in and list the proxy in `CHADASH_TRUSTED_PROXIES`. Each person then links the name the proxy sends from their own settings. Without that, people sign in to the middleware and then to Cha Dash.
+To have Cha Dash trust the user the middleware signed in, turn on forward-auth in Settings → Sign-in and list the proxy in `CHADASH_TRUSTED_PROXIES`. Each person then links the name the proxy sends from their own settings. Without that, people sign in to the middleware and then to Cha Dash.
 
 ## Demo mode
 

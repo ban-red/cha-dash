@@ -30,8 +30,9 @@ import TestResultView from './TestResultView.vue';
 import { FORM } from './form';
 import { ApiError } from '../lib/api';
 import { ago } from '../lib/format';
-import { navigate, settingsPath } from '../lib/router';
+import { back, navigate, settingsPath } from '../lib/router';
 import { takeDraft } from '../onboarding/draft';
+import { onboarding } from '../onboarding/state';
 import { clean, fieldId, fieldLabel, fieldPaths, initialValue, secretPaths, typedSecrets, validate, type Errors, type JsonSchema } from '../lib/schema';
 import {
   findInstance,
@@ -110,6 +111,8 @@ const saveError = ref('');
 const confirmDelete = ref(false);
 const deleting = ref(false);
 let initial = '';
+/** The config as the form started (defaults, a discovery's address): typing past it is what counts as progress. */
+let startConfig = '';
 
 const config = computed(() => clean(schema.value, values) as Record<string, unknown>);
 const errors = computed<Errors>(() => {
@@ -171,6 +174,7 @@ function reset(d: InstanceDetail | undefined): void {
   touched.clear();
   showAll.value = false;
   initial = JSON.stringify({ n: name.value.trim(), c: config.value });
+  startConfig = JSON.stringify(config.value);
 }
 
 /** The recipe's generator filled in fields (Proxmox's token ID): as if typed. */
@@ -321,7 +325,9 @@ async function save(): Promise<void> {
       const id = await createInstance({ integration: entry.value?.id ?? integrationId ?? '', name: name.value.trim(), config: config.value, secrets: typed });
       for (const k of Object.keys(secrets)) delete secrets[k];
       ui.toast(`Saved ${name.value.trim()}. Cha Dash starts reading it now.`);
-      navigate(settingsPath('integrations', id), { replace: true });
+      // From the first-run wizard: back to it, where the new one shows as connected.
+      if (onboarding.open) back('/');
+      else navigate(settingsPath('integrations', id), { replace: true });
       return;
     }
     const was = JSON.parse(initial) as { n: string; c: unknown };
@@ -372,7 +378,8 @@ const nowMs = Date.now();
 const testPassed = computed(() => test.value.state === 'done' && test.value.result.ok);
 /** The add flow as three steps: where you are is the first one not done. */
 const steps = computed(() => {
-  const credential = !recipe.value || Object.keys(config.value).length > 0 || Object.values(secrets).some((v) => v !== '');
+  // Defaults (a TLS mode) and a discovered address don't make a credential: only what you type or the recipe fills.
+  const credential = !recipe.value || JSON.stringify(config.value) !== startConfig || Object.values(secrets).some((v) => v !== '');
   const filled = Object.keys(errors.value).length === 0;
   const at = !credential ? 0 : !filled ? 1 : !testPassed.value ? 2 : 3;
   return [recipe.value ? 'Make a credential' : 'Find the address', 'Fill in the details', 'Test, then save'].map((label, i) => ({ label, state: i < at ? 'done' : i === at ? 'now' : 'next' }));
@@ -434,7 +441,7 @@ const nameError = computed(() => (showAll.value || touched.has('name') ? errors.
         </li>
       </ol>
 
-      <div :class="['ed-grid', { 'has-recipe': recipe }]">
+      <div :class="['ed-grid', { 'has-recipe': recipe, 'recipe-first': recipe && isNew }]">
         <div class="ed-main">
           <form class="st-form" novalidate :aria-label="isNew ? `Add ${kindName}` : `Edit ${detail?.name}`" @submit.prevent="save">
             <div :class="['field', { 'st-focus': focusPath === 'name' }]">
@@ -656,6 +663,10 @@ const nameError = computed(() => (showAll.value || touched.has('name') ? errors.
   .ed-aside {
     position: sticky;
     top: 0;
+  }
+  /* Adding: the recipe is step 1, so it reads first, on the left. */
+  .ed-grid.recipe-first .ed-aside {
+    order: -1;
   }
 }
 </style>

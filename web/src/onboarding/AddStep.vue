@@ -1,38 +1,21 @@
 <script setup lang="ts">
 /**
- * The wizard's "one by one" path: everything this hub can read, grouped the
- * way a home is, each with the honest label from its recipe (read-only,
- * limited, full access only). Picking one opens its add form in Settings,
- * with the recipe beside it; closing Settings comes back here.
+ * The wizard's "one by one" path: everything this hub can read, in the same
+ * groups and with the same marks as Settings → Integrations → Add, each with
+ * the honest label from its recipe (read-only, limited, full access only).
+ * Picking one opens its add form in Settings with the recipe beside it;
+ * saving it comes back here.
  */
 import { computed } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
-import { monogram } from '../lib/format';
+import ServiceBadge from '../settings/ServiceBadge.vue';
 import { navigate } from '../lib/router';
 import { accessOf } from '../settings/recipe';
+import { groupCatalog } from '../model/integrations';
 import { integrations } from '../stores/integrations';
-import type { CatalogEntry } from '../model/integrations';
+import '../styles/panes.css';
 
-const GROUPS: readonly { title: string; ids: readonly string[] }[] = [
-  { title: 'Servers and network', ids: ['proxmox', 'pbs', 'unraid', 'docker', 'opnsense', 'pihole', 'adguard', 'traefik', 'uptimekuma', 'speedtesttracker', 'checks'] },
-  { title: 'Home', ids: ['homeassistant', 'frigate', 'weather'] },
-  { title: 'Media and downloads', ids: ['plex', 'jellyfin', 'sonarr', 'radarr', 'lidarr', 'prowlarr', 'qbittorrent', 'transmission', 'sabnzbd', 'nzbget', 'tautulli', 'bazarr', 'seerr', 'audiobookshelf'] },
-  { title: 'Apps', ids: ['immich', 'nextcloud', 'paperlessngx', 'mealie', 'linkding', 'karakeep'] },
-];
-
-const groups = computed(() => {
-  const byId = new Map(integrations.catalog.map((c) => [c.id, c]));
-  const placed = new Set<string>();
-  const out: { title: string; items: CatalogEntry[] }[] = [];
-  for (const g of GROUPS) {
-    const items = g.ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
-    items.forEach((c) => placed.add(c.id));
-    if (items.length) out.push({ title: g.title, items });
-  }
-  const rest = integrations.catalog.filter((c) => !placed.has(c.id));
-  if (rest.length) out.push({ title: 'More', items: rest });
-  return out;
-});
+const groups = computed(() => groupCatalog(integrations.catalog));
 
 const connected = (id: string) => integrations.instances.filter((x) => x.integration === id).length;
 const addPath = (id: string) => `/settings/integrations/new/${encodeURIComponent(id)}`;
@@ -45,12 +28,12 @@ const addPath = (id: string) => `/settings/integrations/new/${encodeURIComponent
     </div>
     <div v-else-if="integrations.catalogStatus === 'error'" class="form-error" role="alert"><Glyph kind="down" /><span>{{ integrations.error }}</span></div>
     <template v-else>
-      <section v-for="g in groups" :key="g.title" class="ob-block" :aria-label="g.title">
-        <h3 class="caps">{{ g.title }}</h3>
+      <section v-for="g in groups" :key="g.id" class="ob-block" :aria-label="g.label">
+        <h3 class="caps">{{ g.label }}</h3>
         <ul class="ob-grid">
           <li v-for="c in g.items" :key="c.id">
             <a class="ob-item" :href="addPath(c.id)" @click.prevent="navigate(addPath(c.id))">
-              <span class="ob-badge" aria-hidden="true">{{ monogram(c.name) }}</span>
+              <ServiceBadge :integration="c.id" :name="c.name" />
               <span class="ob-item-main">
                 <b>{{ c.name }}</b>
                 <span class="ob-m">

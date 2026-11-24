@@ -44,7 +44,7 @@ export interface HubUser {
   disabled?: boolean;
   has_passkey?: boolean;
   last_seen_at?: string | null;
-  /** The role comes from the identity provider's groups (Settings → Security → Sign-in): the next sign-in through the provider or proxy sets it, whatever an admin picks here. */
+  /** The role comes from the identity provider's groups (Settings → Sign-in): the next sign-in through the provider or proxy sets it, whatever an admin picks here. */
   role_from_groups?: boolean;
 }
 

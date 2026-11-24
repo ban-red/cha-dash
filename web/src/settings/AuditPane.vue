@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings → Audit (owner and admin): every attempt to change something,
+ * Settings → Audit log (owner and admin): every attempt to change something,
  * refusals and failures included, newest first.
  *
  *   GET /api/audit?actor=&action=&target=&result=&since=&before=&limit=&cursor=  → {events, next?}

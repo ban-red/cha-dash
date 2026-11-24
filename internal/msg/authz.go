@@ -29,7 +29,7 @@ func init() {
 
 		"authz.identity_not_linked": "That sign-in isn't linked to your account.",
 		"authz.last_sign_in_method": "That's the only way into your account. Add a passkey or link another sign-in first.",
-		"authz.no_forward_auth":     "No trusted proxy named a user on this request. Open Cha Dash through your proxy, with forward-auth on in Settings → Security.",
+		"authz.no_forward_auth":     "No trusted proxy named a user on this request. Open Cha Dash through your proxy, with forward-auth on in Settings → Sign-in.",
 		"authz.proxy_name_taken":    "That proxy username is linked to another account.",
 
 		// Decisions: Decide, DecideApproval, ReadScope, TokenRoute.

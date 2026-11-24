@@ -274,7 +274,7 @@ describe('the step-up dialog', () => {
     await settle();
     const dlg = document.querySelector<HTMLDialogElement>('dialog.stepup')!;
     expect(dlg.textContent).toContain('Before “Remove files”');
-    expect(dlg.textContent).toContain('Add a passkey in Settings → Security');
+    expect(dlg.textContent).toContain('Add a passkey in Settings → Account');
     const pw = dlg.querySelector<HTMLInputElement>('input[type="password"]')!;
     expect(document.activeElement).toBe(pw);
     pw.value = 'wrong password';
@@ -320,8 +320,8 @@ describe('the step-up dialog', () => {
     expect(done).toHaveBeenCalledWith(true);
   });
 
-  it('under Passkey only with no passkey, explains and links to Settings → Security', async () => {
-    fakeFetch({ 'POST /api/auth/step-up/begin': refuse(409, 'passkey_required', 'This hub asks for a passkey before destructive actions. Add one in Settings → Security.') });
+  it('under Passkey only with no passkey, explains and links to Settings → Account', async () => {
+    fakeFetch({ 'POST /api/auth/step-up/begin': refuse(409, 'passkey_required', 'This hub asks for a passkey before destructive actions. Add one in Settings → Account.') });
     const h = harness(docs(withIncidents));
     const done = vi.fn();
     h.ui.state.stepUp = { reason: 'Remove files', fresh: false, resolve: done };
@@ -334,11 +334,11 @@ describe('the step-up dialog', () => {
     h.mountIn(StepUpDialog);
     await settle();
     const dlg = document.querySelector<HTMLDialogElement>('dialog.stepup')!;
-    expect(dlg.querySelector('[role="alert"]')?.textContent).toBe('This hub asks for a passkey before destructive actions. Add one in Settings → Security.');
-    [...dlg.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Open Settings → Security')!.click();
+    expect(dlg.querySelector('[role="alert"]')?.textContent).toBe('This hub asks for a passkey before destructive actions. Add one in Settings → Account.');
+    [...dlg.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Open Settings → Account')!.click();
     expect(done).toHaveBeenCalledWith(false);
     expect(h.ui.state.confirm).toBeUndefined();
-    expect(location.pathname).toBe('/settings/security');
+    expect(location.pathname).toBe('/settings/account');
   });
 
   it('Esc cancels', async () => {
@@ -369,21 +369,58 @@ describe('Settings by role', () => {
     return { h, w };
   }
 
-  it('owners get every pane; admins the same, with Security as passkeys only', async () => {
+  it('owners get every pane in six groups; admins all but Security and Sign-in', async () => {
     const $ = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent?.trim());
     const o = sheetFor('owner');
     await settle();
-    expect($('.st-nav a span')).toEqual(['General', 'Integrations', 'Backups', 'Bring in', 'Stacks', 'Nodes', 'Updates', 'Backup', 'History', 'Timeline', 'Users', 'API tokens', 'Displays', 'Security', 'Notifications', 'Audit']);
-    expect($('.st-group-h')).toEqual(['This device', 'Connect', 'Docker', 'Keep', 'People & access']);
-    expect($('.st-group[aria-label="Docker"] a span')).toEqual(['Stacks', 'Nodes', 'Updates']);
+    expect($('.st-nav a')).toEqual([
+      'Integrations', 'Import & discover', 'Backup health',
+      'Stacks', 'Nodes', 'Updates',
+      'Notifications', 'Timeline', 'Audit log',
+      'Users', 'Sign-in', 'API tokens', 'Wall displays', 'Security',
+      'Export & restore', 'Retention',
+      'Account', 'Preferences',
+    ]);
+    expect($('.st-group-h')).toEqual(['Home', 'Docker', 'Activity', 'Access', 'This hub', 'You']);
+    expect($('.st-group[aria-label="Docker"] a')).toEqual(['Stacks', 'Nodes', 'Updates']);
+    // Each name once: no Backup beside Backups.
+    expect(new Set($('.st-nav a')).size).toBe($('.st-nav a').length);
     o.w.unmount();
     document.body.innerHTML = '';
     sheetFor('admin', '/settings/security');
     await settle();
-    expect($('.st-nav a[href$="/security"] small')).toEqual(['passkeys']);
+    expect($('.st-nav a')).not.toContain('Security');
+    expect($('.st-nav a')).not.toContain('Sign-in');
+    // An old link to Security opens Account, where the passkeys are now.
+    expect(document.querySelector('#settings-h')!.textContent).toBe('Account');
     const pane = document.querySelector('.st-pane')!.textContent!;
     expect(pane).not.toContain('Security level');
     expect(pane).not.toContain('Confirming destructive actions');
     expect(pane).toContain('Passkeys');
+  });
+
+  it('“Find a setting” narrows the nav by what a pane holds, and Enter opens the first match', async () => {
+    const $ = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent?.trim());
+    sheetFor('owner');
+    await settle();
+    const find = document.querySelector<HTMLInputElement>('#st-find')!;
+    find.value = 'passkey';
+    find.dispatchEvent(new Event('input'));
+    await settle();
+    expect($('.st-nav a')).toEqual(['Account']);
+    expect($('.st-group-h')).toEqual(['You']);
+    find.value = 'oidc';
+    find.dispatchEvent(new Event('input'));
+    await settle();
+    expect($('.st-nav a')).toEqual(['Sign-in']);
+    find.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    expect(location.pathname).toBe('/settings/signin');
+    expect(find.value).toBe('');
+    find.value = 'zzzz';
+    find.dispatchEvent(new Event('input'));
+    await settle();
+    expect($('.st-nav a')).toEqual([]);
+    expect(document.querySelector('.st-find-none')!.textContent).toContain('Nothing matches');
   });
 });

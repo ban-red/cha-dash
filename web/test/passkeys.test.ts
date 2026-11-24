@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import LoginView from '../src/views/LoginView.vue';
 import PasskeyOffer from '../src/views/PasskeyOffer.vue';
-import SecurityPane from '../src/settings/SecurityPane.vue';
+import AccountPane from '../src/settings/AccountPane.vue';
 import { registerPasskey, signInWithPasskey } from '../src/lib/passkeys';
 import {
   assertionJSON,
@@ -290,7 +290,7 @@ describe('after first-run setup', () => {
   });
 });
 
-describe('Settings → Security', () => {
+describe('Settings → Account', () => {
   const LIST = [
     { id: 'pk1', name: 'iCloud Keychain', created_at: '2026-10-01T10:00:00Z', last_used_at: null, rp_id: 'localhost', backed_up: true, clone_warning: false },
     { id: 'pk2', name: 'YubiKey', created_at: '2026-10-02T10:00:00Z', last_used_at: '2026-10-03T09:00:00Z', rp_id: 'dash.home.example', backed_up: false, clone_warning: true },
@@ -304,7 +304,7 @@ describe('Settings → Security', () => {
     });
     installWebAuthn({ create: vi.fn() });
     const { mountIn } = harness();
-    const w = mountIn(SecurityPane);
+    const w = mountIn(AccountPane);
     await flushPromises();
     const rows = w.findAll('.st-list > li');
     expect(rows).toHaveLength(2);
@@ -341,7 +341,7 @@ describe('Settings → Security', () => {
     });
     installWebAuthn({ create: vi.fn() });
     const { mountIn } = harness();
-    const w = mountIn(SecurityPane);
+    const w = mountIn(AccountPane);
     await flushPromises();
     await w.findAll('button').find((b) => b.text() === 'Delete…')!.trigger('click');
     await w.find('.pk-confirm .btn.danger').trigger('click');
@@ -354,7 +354,7 @@ describe('Settings → Security', () => {
     fakeFetch({ 'GET /api/auth/passkeys': { status: 200, body: [] } });
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });
     const { mountIn } = harness();
-    const w = mountIn(SecurityPane);
+    const w = mountIn(AccountPane);
     await flushPromises();
     expect(w.find('.st-note.hatched').text()).toContain('Passkeys need a secure connection');
     expect(w.findAll('button').some((b) => b.text() === 'Add a passkey')).toBe(false);

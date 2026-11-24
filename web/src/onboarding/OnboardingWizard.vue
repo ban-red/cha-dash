@@ -4,7 +4,7 @@
  * offer. A layer over the front page, so the page fills in underneath as
  * things are connected, and it ends on that page. Three ways in:
  *
- * - Import a config: the same Import flow as Settings → Bring in, inside the
+ * - Import a config: the same Import flow as Settings → Import & discover, inside the
  *   wizard's layer; applying it lands on the board and finishes here.
  * - Discover: the compose sidecar's socket proxy, then what the owner names.
  * - One by one: the catalog, each add form with its recipe beside it.
@@ -182,7 +182,7 @@ onBeforeUnmount(() => {
             <ConnectedList />
           </template>
 
-          <!-- Import: the same flow as Settings → Bring in -->
+          <!-- Import: the same flow as Settings → Import & discover -->
           <template v-else-if="step === 'import'">
             <ImportFlow @applied="imported" />
             <ConnectedList />
@@ -194,7 +194,7 @@ onBeforeUnmount(() => {
           </template>
 
           <template v-else-if="step === 'add'">
-            <p class="ob-lede">Each opens its form in Settings, with how to make the credential beside it. Close Settings to come back here.</p>
+            <p class="ob-lede">Pick one: its form opens with how to make the credential beside it. Save it, and you’re back here for the next.</p>
             <AddStep />
             <ConnectedList />
           </template>

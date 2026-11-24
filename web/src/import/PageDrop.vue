@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Drop a config anywhere on the page: while a file is dragged over the
- * window, a drop target covers it; dropping opens Settings → Bring in →
+ * window, a drop target covers it; dropping opens Settings → Import & discover →
  * Import with the files, which names their source. Admins and the owner
  * only (the page never offers what the hub would refuse). Text dragged
  * from the page itself isn't a file and doesn't show it.

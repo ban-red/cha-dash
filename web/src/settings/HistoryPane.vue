@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings → History: how much metrics and health history the hub keeps in
+ * Settings → Retention: how much metrics and health history the hub keeps in
  * history.db (ADR-0031), what it holds now, and clearing it.
  *
  *   GET  /api/settings/history         {level, locked, demo, series, resources, file_bytes, tiers, estimates}

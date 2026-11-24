@@ -43,7 +43,7 @@ export interface DiscoverRequest {
   sidecar?: boolean;
   docker?: string[];
   hosts?: string[];
-  /** Leads to check: one GET on each address (Settings → Bring in → Discover). */
+  /** Leads to check: one GET on each address (Settings → Import & discover → Discover). */
   urls?: { integration: string; url: string }[];
 }
 

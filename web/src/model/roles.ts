@@ -7,7 +7,7 @@
  * | Role      | Actions                     | Settings                                   |
  * |-----------|-----------------------------|--------------------------------------------|
  * | owner     | every tier (T4 where on)    | everything                                 |
- * | admin     | T0–T3                       | all but security; users other than owner   |
+ * | admin     | T0–T3                       | all but Security, Sign-in; users not owner |
  * | operator  | T0–T2                       | their own passkeys, devices and API tokens |
  * | viewer    | T0                          | their own passkeys, devices and API tokens |
  * | household | T0 + `household: true`      | own passkeys, devices, API tokens; boards  |
@@ -15,13 +15,14 @@
  *
  * Every role may manage its own passkeys (the hub's passkey routes are open
  * to any signed-in role, and "Passkey only" needs one for every role), so
- * Settings opens for everyone, on Security below admin, plus Notifications
+ * Settings opens for everyone, with Account (passkeys, linked sign-ins) and
+ * Preferences, plus Notifications
  * for "Notify me on this device" (your own push subscriptions). Everything
  * else in Settings (integrations, import, backup, users, audit, notification
  * channels and rules, the first-run wizard) answers 403 below admin, and is
  * never shown there.
  *
- * Wall displays (Settings → Displays) are admin and owner only, like users.
+ * Wall displays (Settings → Wall displays) are admin and owner only, like users.
  *
  * Every role also manages its own API tokens (a token never exceeds its
  * user's role), so API tokens is open below admin too. The owner sees and
@@ -60,7 +61,7 @@ export interface Permissions {
   role: Role;
   /** The Inbox (and Needs attention): everyone but household. */
   inbox: boolean;
-  /** Settings at all (below admin, only Security: your passkeys). */
+  /** Settings at all (below admin: your account, preferences, notifications and tokens). */
   settings: boolean;
   /** Integrations, the first-run wizard and anything that opens an integration's settings (a recipe, Reconnect). */
   integrations: boolean;
@@ -68,13 +69,13 @@ export interface Permissions {
   editBoards: boolean;
   /** Answer the correlator's suggestions (Merge, Keep separate). */
   decide: boolean;
-  /** Settings → Security's hub-wide settings (security level, step-up). Owner only. */
+  /** Settings → Security and Sign-in: the hub-wide settings (security level, step-up, agents, identity provider). Owner only. */
   securitySettings: boolean;
   /** Settings → Users. */
   users: boolean;
-  /** Settings → Audit. */
+  /** Settings → Audit log. */
   audit: boolean;
-  /** Set and clear backup freshness objectives (Settings → Backups): admin and up. */
+  /** Set and clear backup freshness objectives (Settings → Backup health): admin and up. */
   objectives: boolean;
   /** Approve or deny plans an API token left waiting for a person; see and revoke everyone's tokens. */
   approve: boolean;
@@ -91,12 +92,17 @@ export interface Permissions {
 export function permissions(role: string | undefined): Permissions {
   const r = asRole(role);
   const admin = r === 'owner' || r === 'admin';
-  // Below admin, Updates and Backups come last: a path the role can't open falls back to the first pane, Security.
+  // In the nav's order (model/settingsNav.ts): the first is where Settings opens.
+  // Sign-in and Security are the owner's; everyone has Account and Preferences.
   const panes: SettingsPane[] = admin
-    ? ['integrations', 'stacks', 'nodes', 'updates', 'backups', 'import', 'backup', 'history', 'timeline', 'users', 'audit', 'notifications', 'tokens', 'displays', 'security', 'general']
+    ? [
+        'integrations', 'import', 'backups', 'stacks', 'nodes', 'updates', 'notifications', 'timeline', 'audit',
+        'users', ...(r === 'owner' ? (['signin'] as const) : []), 'tokens', 'displays', ...(r === 'owner' ? (['security'] as const) : []),
+        'backup', 'history', 'account', 'general',
+      ]
     : r === 'household'
-      ? ['security', 'notifications', 'tokens', 'general', 'timeline']
-      : ['security', 'notifications', 'tokens', 'general', 'updates', 'backups', 'timeline'];
+      ? ['notifications', 'timeline', 'tokens', 'account', 'general']
+      : ['backups', 'updates', 'notifications', 'timeline', 'tokens', 'account', 'general'];
   return {
     role: r,
     inbox: r !== 'household',

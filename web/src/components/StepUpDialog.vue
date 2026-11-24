@@ -7,7 +7,7 @@
  * signs in only through the identity provider confirms there: the page goes
  * to the provider, which asks for a fresh sign-in, and comes back here with
  * the grant, so the action is started again. Under "Passkey only" with no
- * passkey it explains and links to Settings → Security.
+ * passkey it explains and links to Settings → Account.
  *
  * A UiDialog: focus moves in and stays, Esc cancels it and nothing behind
  * it (Settings and the Inbox stay open). Its own chunk with the WebAuthn code, loaded the first time something needs it.
@@ -115,10 +115,10 @@ function cancel(): void {
   ui.stepUpDone(false);
 }
 
-function openSecurity(): void {
+function openAccount(): void {
   cancel();
   ui.cancelConfirm();
-  ui.openSettings('security');
+  ui.openSettings('account');
 }
 
 onMounted(begin);
@@ -144,7 +144,7 @@ onMounted(begin);
       <UiField label="Your password" :error="error" alert v-slot="{ control }">
         <input v-bind="control" ref="pwInput" v-model="password" type="password" autocomplete="current-password" />
       </UiField>
-      <p class="act-hint">Your account has no passkey yet, so the password does. <template v-if="canSettings">Add a passkey in Settings → Security and this takes a touch instead.</template></p>
+      <p class="act-hint">Your account has no passkey yet, so the password does. <template v-if="canSettings">Add a passkey in Settings → Account and this takes a touch instead.</template></p>
     </template>
 
     <p v-else-if="phase === 'oidc'" class="act-hint">
@@ -173,7 +173,7 @@ onMounted(begin);
       </template>
       <template v-else-if="phase === 'none'">
         <UiButton ref="firstButton" variant="ghost" @click="cancel">Close</UiButton>
-        <UiButton v-if="addPasskey && canSettings" variant="primary" @click="openSecurity">Open Settings → Security</UiButton>
+        <UiButton v-if="addPasskey && canSettings" variant="primary" @click="openAccount">Open Settings → Account</UiButton>
       </template>
       <template v-else>
         <UiButton variant="ghost" @click="cancel">Cancel</UiButton>

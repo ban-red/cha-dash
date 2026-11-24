@@ -19,17 +19,21 @@
  *   /settings/stacks/{node}/{name}     one stack: editor, plan, deploy, history
  *   /settings/nodes                    chadash-node on each host: state, policy, revoke, pairing (owner, admin)
  *   /settings/updates                  newer images for containers, by host: update, hold, snooze (viewer and up)
- *   /settings/import                   Bring in → Import: drop or paste a config, review, apply
- *   /settings/import/discover          Bring in → Discover: this host, leads, places you name
- *   /settings/import/history           Bring in → History: applied imports, Import again, Revert
- *   /settings/backup                   export this hub, import a Home file
+ *   /settings/import                   Import & discover → Import: drop or paste a config, review, apply
+ *   /settings/import/discover          Import & discover → Discover: this host, leads, places you name
+ *   /settings/import/history           Import & discover → History: applied imports, Import again, Revert
+ *   /settings/backup                   Export & restore: export this hub, import a Home file
+ *   /settings/history                  Retention: how much history the hub keeps
  *   /settings/timeline                 incidents, actions, health and windows on one axis (every role; ?resource= narrows it)
  *   /settings/users                    users and roles (owner, admin)
  *   /settings/audit                    the audit log (owner, admin)
  *   /settings/notifications            this device's notifications; channels, rules, the delivery log (owner, admin)
  *   /settings/tokens                   API tokens: your own (the owner: everyone's; admins: all but the owner's)
  *   /settings/displays                 wall displays: make a sign-in link, rename, quiet hours, revoke (owner, admin)
- *   /settings/security                 the security level, step-up, passkeys
+ *   /settings/security                 the security level, step-up, AI agents (owner; below that, Account)
+ *   /settings/signin                   an identity provider, forward-auth, roles from groups (owner)
+ *   /settings/account                  your passkeys and linked sign-ins (every role)
+ *   /settings/general                  Preferences: the time format on this device (every role)
  *
  * Settings is a layer over the front page, not a separate app, so the board,
  * the realtime socket and the Inbox stay put underneath it.
@@ -61,9 +65,11 @@ export type SettingsPane =
   | 'tokens'
   | 'displays'
   | 'security'
+  | 'signin'
+  | 'account'
   | 'general';
 
-const PANES: readonly string[] = ['stacks', 'nodes', 'updates', 'backups', 'import', 'backup', 'history', 'timeline', 'users', 'audit', 'notifications', 'tokens', 'displays', 'security', 'general'];
+const PANES: readonly string[] = ['stacks', 'nodes', 'updates', 'backups', 'import', 'backup', 'history', 'timeline', 'users', 'audit', 'notifications', 'tokens', 'displays', 'security', 'signin', 'account', 'general'];
 
 export type View =
   | { name: 'front'; board?: string; print?: true }

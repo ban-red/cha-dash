@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
- * Settings → Bring in: everything that brings things into Cha Dash, with
+ * Settings → Import & discover: everything that brings things into Cha Dash, with
  * one Review sheet (docs/plan/11-import-and-discovery.md).
  *
  *   /settings/import            Import: drop, choose or paste a config
  *   /settings/import/discover   Discover: this host, leads from what's connected, places you name
  *   /settings/import/history    History: applied imports, Import again, Revert
  *
- * Restoring a Cha Dash export stays in Backup; a dropped export goes there.
+ * Restoring a Cha Dash export stays in Export & restore; a dropped export goes there.
  */
 import { computed, defineAsyncComponent, ref } from 'vue';
 import ImportFlow from './ImportFlow.vue';
@@ -42,12 +42,12 @@ function importAgain(source: SourceId): void {
 </script>
 
 <template>
-  <section class="st-section bring-in-head" aria-label="Bring in">
+  <section class="st-section bring-in-head" aria-label="Import & discover">
     <p class="st-lede">
       Bring in what you run: import another dashboard’s config, or let Cha Dash find services. Every import shows a preview first, and nothing is deleted.
     </p>
-    <p class="st-meta">Restoring a Cha Dash export? That’s in <a :href="settingsPath('backup')" @click.prevent="navigate(settingsPath('backup'), { replace: true })">Backup</a>.</p>
-    <nav class="seg bring-in-tabs" aria-label="Bring in">
+    <p class="st-meta">Restoring a Cha Dash export? That’s in <a :href="settingsPath('backup')" @click.prevent="navigate(settingsPath('backup'), { replace: true })">Export &amp; restore</a>.</p>
+    <nav class="seg bring-in-tabs" aria-label="Import & discover">
       <a v-for="t in TABS" :key="t.id" :href="settingsPath('import') + (t.id ? `/${t.id}` : '')" :aria-current="tab === t.id ? 'page' : undefined" @click.prevent="go(t.id)">{{ t.label }}</a>
     </nav>
   </section>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings → Bring in → Discover: discovery outlives the wizard.
+ * Settings → Import & discover → Discover: discovery outlives the wizard.
  *
  * - Leads: services the hub already sees through what's connected
  *   (model/leads.ts). Finding them touches no network; Check probes only

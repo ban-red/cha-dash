@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * "Where Cha Dash runs", in Settings → Security: the chain the hub runs on,
+ * "Where Cha Dash runs", in Settings → Nodes: the chain the hub runs on,
  * read from the live Home Graph (model/hub.ts), e.g. container chadash →
  * LXC rook → host egret, network through router opnsense. Anything that would
  * take one of these down takes Cha Dash down too, so such an action's

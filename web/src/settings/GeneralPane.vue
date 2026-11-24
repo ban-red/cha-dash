@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings → General: how this device shows things. Every role can open it.
+ * Settings → Preferences: how this device shows things. Every role can open it.
  *
  * Time format: 24-hour (14:02) or 12-hour (2:02 pm), for every time on the
  * page: the clock, "since" times, the Inbox, history and audit. It applies

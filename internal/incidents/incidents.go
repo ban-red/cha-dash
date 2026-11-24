@@ -1,7 +1,7 @@
 // Package incidents keeps the incident timeline (docs/plan/14-v0.4.md,
 // "The incident timeline"): each incident's lifecycle as rows of
 // incident_events (migration 00023), kept 90 days by default (decision 10,
-// Settings → History).
+// Settings → Retention).
 //
 // The Recorder watches the inbox topic and writes an event whenever an
 // incident opens, changes severity or phase, gains a cause, opens inside a

@@ -211,23 +211,23 @@ describe('Settings → Displays', () => {
     for (const r of ['operator', 'viewer', 'household']) expect(permissions(r).panes).not.toContain('displays');
   });
 
-  it('sits under People & access in the Settings sheet', async () => {
+  it('sits under Access in the Settings sheet', async () => {
     hub();
     const h = harness(docs(withIncidents));
     navigate('/settings/displays');
     const w = h.mountIn(SettingsSheet);
     await settle();
     await settle();
-    expect(document.querySelector('#settings-h')?.textContent).toBe('Displays');
-    const group = document.querySelector('[role="group"][aria-label="People & access"]');
-    expect(group?.textContent).toContain('Displays');
+    expect(document.querySelector('#settings-h')?.textContent).toBe('Wall displays');
+    const group = document.querySelector('[role="group"][aria-label="Access"]');
+    expect(group?.textContent).toContain('Wall displays');
     expect(document.querySelector('#dpl-h')).not.toBeNull();
     w.unmount();
     // Below admin it isn't listed, and its path falls back to the first pane.
     h.session.state.user = { id: 'u2', username: 'sam', role: 'operator' };
     const w2 = h.mountIn(SettingsSheet);
     await settle();
-    expect(document.querySelector('#settings-h')?.textContent).not.toBe('Displays');
+    expect(document.querySelector('#settings-h')?.textContent).not.toBe('Wall displays');
     expect(document.body.textContent).not.toContain('wall screens');
     w2.unmount();
   });

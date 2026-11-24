@@ -115,7 +115,7 @@ describe('sign-in page', () => {
   });
 });
 
-describe('Settings → Security → Sign-in', () => {
+describe('Settings → Sign-in', () => {
   it('loads, saves with a step-up, and never echoes the secret', async () => {
     let puts = 0;
     const f = fakeFetch({
@@ -221,7 +221,7 @@ describe('Settings → Security → Sign-in', () => {
   });
 });
 
-describe('Settings → Security → Linked sign-ins', () => {
+describe('Settings → Account → Linked sign-ins', () => {
   const ID = { kind: 'oidc', issuer: 'https://id.home.example', subject: 'sub-1', email: 'sam@home.example', created_at: '2026-10-01T10:00:00Z', last_used_at: null };
 
   it('lists, unlinks with a step-up, and links the provider after one', async () => {
@@ -248,7 +248,7 @@ describe('Settings → Security → Linked sign-ins', () => {
     expect(ui.state.stepUp?.reason).toBe('Link a sign-in to your account');
     ui.stepUpDone(true);
     await flushPromises();
-    expect(went).toEqual(['/api/auth/oidc/start?link=1&return=%2Fsettings%2Fsecurity']);
+    expect(went).toEqual(['/api/auth/oidc/start?link=1&return=%2Fsettings%2Faccount']);
   });
 
   it('offers to link the name a trusted proxy sends', async () => {

@@ -32,7 +32,7 @@ const live = useLive();
 const ui = useUi();
 const discovery = useDiscovery();
 const labels = computed(() => discovery.suggestions.value.length > 0);
-// Leads are an admin's: they open Settings → Bring in. One Inbox item for all of them.
+// Leads are an admin's: they open Settings → Import & discover. One Inbox item for all of them.
 const leads = useLeads(live);
 const leadsShown = computed(() => ui.can.value.panes.includes('import') && leads.value.length > 0);
 const discovered = computed(() => labels.value || leadsShown.value);

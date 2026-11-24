@@ -777,7 +777,7 @@ func (r *Recorder) points(ctx context.Context, key string, t Tier, from, to int6
 }
 
 // DefaultMaxBytes is history.db's size limit until an admin sets one: 1 GB,
-// in the decimal units Settings → History shows.
+// in the decimal units Settings → Retention shows.
 const DefaultMaxBytes = 1_000_000_000
 
 // SetLimit caps history.db at limit bytes of pages in use; 0 is no cap.

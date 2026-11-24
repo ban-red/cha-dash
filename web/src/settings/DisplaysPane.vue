@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings → Displays (admin and owner): wall screens that show one board,
+ * Settings → Wall displays (admin and owner): wall screens that show one board,
  * read-only, with no account (docs/plan/15-v0.5.md → Wave 33).
  *
  *   GET    /api/displays        → {displays: [{id, name, board: {id, name}, quiet: {start, end} | null,

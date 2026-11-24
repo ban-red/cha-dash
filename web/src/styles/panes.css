@@ -397,3 +397,47 @@ a.st-row:hover {
   font: var(--weight-regular) var(--type-caption) / 1 var(--font-num);
   color: var(--text-3);
 }
+
+/* A pane's rarely changed settings, folded below what the pane is for. */
+.st-more {
+  margin: 0 0 var(--space-8);
+  border-top: var(--hairline) solid var(--line);
+}
+.st-more > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: var(--space-2) 0;
+  cursor: pointer;
+  list-style: none;
+  font: var(--weight-medium) var(--type-small) / 1.2 var(--font-ui);
+  color: var(--text-2);
+}
+.st-more > summary::-webkit-details-marker {
+  display: none;
+}
+.st-more > summary > span {
+  font-weight: var(--weight-regular);
+  color: var(--text-3);
+}
+.st-more > summary::after {
+  content: '▾';
+  margin-left: auto;
+  color: var(--text-3);
+}
+.st-more[open] > summary::after {
+  content: '▴';
+}
+.st-more > summary:hover,
+.st-more > summary:hover > span {
+  color: var(--text);
+}
+.st-more > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.st-more[open] > summary {
+  margin-bottom: var(--space-4);
+}

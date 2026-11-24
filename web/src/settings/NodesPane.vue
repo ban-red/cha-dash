@@ -16,10 +16,13 @@
  * and the page says the hub can't change it. Revoke asks for the node's
  * name typed out. The pairing token itself never reaches the page (the hub
  * never returns it): the pane shows how to read it on the hub's host.
+ * Last, where Cha Dash itself runs (HubPlace.vue), the chain an action on
+ * one of these hosts could take down with it.
  *
  * Its own chunk, loaded with the pane.
  */
 import SettingsHelp from './SettingsHelp.vue';
+import HubPlace from './HubPlace.vue';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
 import HoldToConfirm from '../components/HoldToConfirm.vue';
@@ -313,6 +316,7 @@ const active = computed(() => nodes.value.filter((n) => n.state === 'approved'))
       <dd class="st-mono">{{ hubPin }}</dd>
     </dl>
   </section>
+  <HubPlace />
 </template>
 
 <style>

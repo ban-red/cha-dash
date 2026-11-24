@@ -17,9 +17,9 @@ const mounted: { unmount: () => void }[] = [];
 
 const RECIPE = (access: string) => ({ title: 'T', summary: 'S', access, params: [], steps: [{ title: 'Step', blocks: [{ kind: 'text', text: 'x' }] }], notes: [], fills: {}, grants: [] });
 const CATALOG = [
-  { id: 'docker', name: 'Docker', config_schema: { type: 'object', properties: { endpoint: { type: 'string' } } }, recipe: RECIPE('read-only') },
-  { id: 'proxmox', name: 'Proxmox VE', config_schema: { type: 'object', properties: { url: { type: 'string' } } }, recipe: RECIPE('read-only') },
-  { id: 'sonarr', name: 'Sonarr', config_schema: { type: 'object', properties: { url: { type: 'string' } } }, recipe: RECIPE('full') },
+  { id: 'docker', name: 'Docker', category: 'hosts', config_schema: { type: 'object', properties: { endpoint: { type: 'string' } } }, recipe: RECIPE('read-only') },
+  { id: 'proxmox', name: 'Proxmox VE', category: 'hosts', config_schema: { type: 'object', properties: { url: { type: 'string' } } }, recipe: RECIPE('read-only') },
+  { id: 'sonarr', name: 'Sonarr', category: 'automation', config_schema: { type: 'object', properties: { url: { type: 'string' } } }, recipe: RECIPE('full') },
   { id: 'zzz', name: 'Zed', config_schema: { type: 'object', properties: {} } },
 ];
 
@@ -247,16 +247,18 @@ describe('Connect your home', () => {
     expect(takeDraft('proxmox')).toEqual({ name: 'Proxmox VE', config: { url: 'https://nas.home.example:8006', tls: { mode: 'tofu' } } });
   });
 
-  it('lists what it can add, grouped, with the recipe’s honest label', async () => {
+  it('lists what it can add, in the same groups as Settings, with the recipe’s honest label', async () => {
     hub();
     await wizard('add');
     const groups = [...document.querySelectorAll('.ob-add .ob-block')].map((g) => g.querySelector('h3')!.textContent);
-    expect(groups).toEqual(['Servers and network', 'Media and downloads', 'More']);
+    expect(groups).toEqual(['Hosts & backups', 'Media automation', 'Other']);
     const items = [...document.querySelectorAll('.ob-item')].map((i) => i.textContent?.replace(/\s+/g, ' ').trim());
-    expect(items[0]).toContain('Proxmox VE');
-    expect(items[0]).toContain('Read-only');
+    expect(items[1]).toContain('Proxmox VE');
+    expect(items[1]).toContain('Read-only');
     expect(items.find((i) => i?.includes('Sonarr'))).toContain('Full access only');
-    (document.querySelector('.ob-item') as HTMLAnchorElement).click();
+    // The same marks as Settings' catalog, not a separate monogram.
+    expect(document.querySelectorAll('.ob-item .mono-badge')).toHaveLength(4);
+    (document.querySelectorAll('.ob-item')[1] as HTMLAnchorElement).click();
     expect(route.value.path).toBe('/settings/integrations/new/proxmox');
     // Settings opens over the wizard, which waits underneath.
     await nextTick();

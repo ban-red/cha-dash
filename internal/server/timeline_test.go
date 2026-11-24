@@ -107,7 +107,7 @@ func TestTimelineRoute(t *testing.T) {
 	}
 }
 
-// Incidents' retention is set in Settings → History, also while history
+// Incidents' retention is set in Settings → Retention, also while history
 // itself is locked.
 func TestIncidentRetentionSetting(t *testing.T) {
 	var inc *incidents.Store

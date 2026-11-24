@@ -334,12 +334,12 @@ var Routes = []Route{
 	// Settings → Security: the posture is shown to viewers; changing it, and
 	// the step-up rule, is the owner's.
 	{Pattern: "GET /api/settings/security", Access: Viewer},
-	// Settings → History: the recording level, what history.db holds, clearing it.
+	// Settings → Retention: the recording level, what history.db holds, clearing it.
 	{Pattern: "GET /api/settings/history", Access: Admin},
 	{Pattern: "PUT /api/settings/history", Access: Admin},
 	{Pattern: "POST /api/settings/history/clear", Access: Admin},
 	{Pattern: "PUT /api/settings/security", Access: Owner},
-	// Settings → Security → Sign-in (wave 13): OIDC, forward-auth and the
+	// Settings → Sign-in (wave 13): OIDC, forward-auth and the
 	// group mappings are the owner's; changing them needs a step-up.
 	{Pattern: "GET /api/settings/sign-in", Access: Owner},
 	{Pattern: "PUT /api/settings/sign-in", Access: Owner},
@@ -532,7 +532,7 @@ var Routes = []Route{
 	{Pattern: "POST /api/approvals/{id}/approve", Access: Admin},
 	{Pattern: "POST /api/approvals/{id}/deny", Access: Admin},
 
-	// Settings → Audit. Added by the audit track.
+	// Settings → Audit log. Added by the audit track.
 	{Pattern: "GET /api/audit", Access: Admin, Token: ScopeAuditRead},
 	{Pattern: "GET /api/audit/export", Access: Admin, Token: ScopeAuditRead},
 	{Pattern: "GET /api/audit/verify", Access: Admin, Token: ScopeAuditRead},

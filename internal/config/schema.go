@@ -57,7 +57,7 @@ var HubOptions = []Option{
 	{Env: "CHADASH_TEST_CLOCK", Flag: "test-clock", Type: "boolean", Default: "false", Doc: "For automated tests only: the automation key can move the hub's clock forward. Needs test automation."},
 	{Env: "CHADASH_NODE_PAIRING_FILE", Flag: "node-pairing-file", Type: "string", Doc: "Where the hub writes chadash-node's pairing token, in a volume shared with the node. Empty: no node can pair."},
 	{Env: "CHADASH_NODE_PAIRING_FROM", Flag: "node-pairing-from", Type: "string", Doc: "Comma-separated CIDRs a node may pair from, or any. Default: private, loopback, link-local and CGNAT ranges."},
-	{Env: "CHADASH_HISTORY", Flag: "history", Type: "string", Default: "standard", Enum: []string{"off", "standard", "long-term"}, Doc: "How much metrics history to keep. Settings → History wins, except over off."},
+	{Env: "CHADASH_HISTORY", Flag: "history", Type: "string", Default: "standard", Enum: []string{"off", "standard", "long-term"}, Doc: "How much metrics history to keep. Settings → Retention wins, except over off."},
 	{Env: "CHADASH_HISTORY_DIR", Flag: "history-dir", Type: "string", Doc: "The directory for history.db. Default: the data directory."},
 	{Env: "CHADASH_METRICS_LISTEN", Flag: "metrics-listen", Type: "string", Doc: "The address for /metrics (Prometheus), on a listener of its own. Empty: off."},
 	{Env: "CHADASH_METRICS_TOKEN", Type: "string", Secret: true, Doc: "The bearer token a /metrics scrape must send."},

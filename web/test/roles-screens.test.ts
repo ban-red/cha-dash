@@ -89,7 +89,7 @@ describe('below admin', () => {
   });
 
   for (const role of ['operator', 'viewer', 'household']) {
-    it(`${role}: Settings is your passkeys, and asks nothing else of the hub`, async () => {
+    it(`${role}: Settings is your own things, and asks nothing else of the hub`, async () => {
       const hub = fakeFetch({ 'GET /api/auth/passkeys': { status: 200, body: [] } });
       Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
       for (const path of ['/settings/security', '/settings/integrations']) {
@@ -99,10 +99,13 @@ describe('below admin', () => {
         const w = h.mountIn(SettingsSheet);
         await settle();
         const nav = [...document.querySelectorAll('.settings nav a, .settings nav button')].map((a) => a.textContent?.trim() ?? '');
-        expect(nav.some((t) => t.startsWith('Security'))).toBe(true);
-        // Backups (coverage, read-only below admin) is theirs; Backup (export) isn't.
-        expect(nav.some((t) => /Integrations|Users|Audit|Backup(?!s)|Import/.test(t))).toBe(false);
-        expect(document.querySelector('.settings')?.textContent).toContain('Passkeys');
+        expect(nav).toContain('Account');
+        expect(nav).toContain('Preferences');
+        // Backup health (coverage, read-only below admin) is theirs; Export & restore isn't, nor the hub's security.
+        expect(nav.some((t) => /Integrations|Users|Audit|Export|Import|Security|Sign-in/.test(t))).toBe(false);
+        // An old link to Security and one to a pane they can't open both land on something of theirs.
+        expect(document.querySelector('#settings-h')?.textContent).toBe(path === '/settings/security' ? 'Account' : role === 'household' ? 'Notifications' : 'Backup health');
+        if (path === '/settings/security') expect(document.querySelector('.settings')?.textContent).toContain('Passkeys');
         expect(await axeViolations()).toEqual([]);
         w.unmount();
       }

@@ -144,7 +144,7 @@ export const OIDC_ERRORS: Record<string, string> = {
   expired: 'That sign-in took too long or was already used. Try again.',
   state_mismatch: 'That sign-in was started in another browser or tab. Start it again here.',
   provider_error: 'The provider didn’t complete the sign-in, or couldn’t be reached. Try again.',
-  bad_token: 'The provider’s answer didn’t check out, so Cha Dash refused it. The owner can run Test in Settings → Security.',
+  bad_token: 'The provider’s answer didn’t check out, so Cha Dash refused it. The owner can run Test in Settings → Sign-in.',
   unlinked: 'This account isn’t linked to a Cha Dash user. Sign in another way and link it from your settings.',
   no_group: 'Your account at the provider isn’t in a group that has a role here. Ask the owner.',
   disabled: 'This Cha Dash account is disabled.',

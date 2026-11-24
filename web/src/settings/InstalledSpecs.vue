@@ -2,7 +2,8 @@
 /**
  * Settings → Integrations → Installed specs (the owner's; docs/plan/09-v0.3.md,
  * "The spec format v1alpha1"): Tier 1 integrations added from a spec file,
- * beside the bundled ones.
+ * beside the bundled ones. A hub without the routes (404: demo mode) shows
+ * nothing.
  *
  *   GET    /api/specs/installed                {specs}
  *   POST   /api/specs/installed/preview        {yaml, replace?} → {summary, replacing?}
@@ -59,7 +60,7 @@ interface Preview {
 const ui = useUi();
 const uid = useId();
 const specs = ref<Installed[]>([]);
-const status = ref<'loading' | 'ready' | 'error'>('loading');
+const status = ref<'loading' | 'ready' | 'error' | 'absent'>('loading');
 const loadError = ref('');
 const now = ref(Date.now());
 
@@ -81,6 +82,11 @@ async function load(): Promise<void> {
     specs.value = (await api<{ specs?: Installed[] }>('/api/specs/installed')).specs ?? [];
     status.value = 'ready';
   } catch (err) {
+    // A hub that doesn't serve them (demo mode) has nothing to show.
+    if (err instanceof ApiError && err.status === 404) {
+      status.value = 'absent';
+      return;
+    }
     loadError.value = err instanceof ApiError ? err.message : 'Couldn’t load the installed specs.';
     status.value = 'error';
   }
@@ -184,7 +190,7 @@ async function remove(s: Installed): Promise<void> {
 </script>
 
 <template>
-  <section class="st-section" :aria-labelledby="`${uid}-h`">
+  <section v-if="status !== 'absent'" class="st-section" :aria-labelledby="`${uid}-h`">
     <header>
       <h3 :id="`${uid}-h`">Installed specs</h3>
       <UiButton v-if="!adding" size="sm" @click="startAdd">Add from a spec file</UiButton>

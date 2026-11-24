@@ -47,7 +47,7 @@ type DiscoverRequest struct {
 	// discover hint in their recipe, and Docker's 2375. Names or addresses,
 	// one machine each: no ranges, no subnets.
 	Hosts []string `json:"hosts"`
-	// URLs are leads to check (Settings → Bring in → Discover): an address
+	// URLs are leads to check (Settings → Import & discover → Discover): an address
 	// the graph already knows for a service, and the integration it looks
 	// like. Each is one GET on the URL itself, plus the integration's
 	// recipe hint path when it has one; nothing else is probed.

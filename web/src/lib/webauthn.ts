@@ -179,7 +179,7 @@ export function passkeyError(err: unknown, op: 'create' | 'get'): PasskeyError {
           : 'No passkey was used: the prompt was closed, timed out, or this device didn’t allow it.',
       );
     case 'InvalidStateError':
-      return new PasskeyError('exists', 'This device already has a passkey for Cha Dash. Use it to sign in, or remove it in Settings → Security.');
+      return new PasskeyError('exists', 'This device already has a passkey for Cha Dash. Use it to sign in, or remove it in Settings → Account.');
     case 'SecurityError':
       return new PasskeyError(
         'insecure',

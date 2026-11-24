@@ -37,7 +37,7 @@ function openResource(id: string): void {
       <UiButton v-if="resource" size="sm" variant="ghost" @click="wholeHome">Show the whole home</UiButton>
     </header>
     <SettingsHelp summary="Incidents, the actions that ran, health changes and maintenance windows, on one time axis.">
-      Cha Dash records every incident as it opens, changes, gains a cause and resolves, and keeps them for 90 days unless Settings → History says otherwise.
+      Cha Dash records every incident as it opens, changes, gains a cause and resolves, and keeps them for 90 days unless Settings → Retention says otherwise.
       Actions come from the audit log and health changes from the metrics history, so with history off there are none. Copy as Markdown puts the range on
       the clipboard, oldest first, ready for a postmortem.
     </SettingsHelp>

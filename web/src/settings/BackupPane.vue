@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings → Backup: this hub as one Home file (YAML), and a Home file back
+ * Settings → Export & restore: this hub as one Home file (YAML), and a Home file back
  * into this hub, previewed field by field first (internal/export; the
  * format is in its README).
  *

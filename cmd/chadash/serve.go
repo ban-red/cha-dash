@@ -196,7 +196,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *app, e
 	// the Demo Home makes its own history, and instances there write to a
 	// private graph. CHADASH_HISTORY=off (or a hand-built Config, History "")
 	// leaves it out altogether; otherwise the level an admin chose in
-	// Settings → History wins over CHADASH_HISTORY, off included.
+	// Settings → Retention wins over CHADASH_HISTORY, off included.
 	var rec *history.Recorder
 	var hst *store.Store
 	var hist runtime.History // a nil interface, not a nil *Recorder, when off
@@ -542,7 +542,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *app, e
 	// projection of what its boards show otherwise (server.InboxView).
 	bs := boards.New(st)
 	// The incident timeline (wave 28): every incident's lifecycle, read off
-	// the inbox the page shows, kept 90 days unless Settings → History says
+	// the inbox the page shows, kept 90 days unless Settings → Retention says
 	// otherwise. An incident is expected while a maintenance window is open
 	// on its host (the Update Center's windows); the timeline records it and
 	// notify holds it back until the window ends.

@@ -94,7 +94,7 @@ func incidentPath(id string) string { return "/?incident=" + url.QueryEscape(id)
 // inboxPath opens the Inbox.
 const inboxPath = "/?inbox=1"
 
-// auditPath opens Settings → Audit.
+// auditPath opens Settings → Audit log.
 const auditPath = "/settings/audit"
 
 // messageOf is the message for one event.

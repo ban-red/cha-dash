@@ -9,9 +9,9 @@ func init() {
 		"displays.quiet":      "Quiet hours are two different times, such as 22:00 and 07:00.",
 		"displays.no_board":   "There's no such board.",
 		"displays.not_found":  "There's no such display.",
-		"displays.signed_out": "This display isn't signed in. Make a new link for it in Settings → Displays.",
-		"displays.revoked":    "This display was removed in Settings → Displays. Make a new link to show a board here again.",
-		"displays.link_used":  "This link was used already or has expired. Make a new link for the display in Settings → Displays.",
+		"displays.signed_out": "This display isn't signed in. Make a new link for it in Settings → Wall displays.",
+		"displays.revoked":    "This display was removed in Settings → Wall displays. Make a new link to show a board here again.",
+		"displays.link_used":  "This link was used already or has expired. Make a new link for the display in Settings → Wall displays.",
 		"displays.only":       "Only a display's own link reaches this.",
 	})
 }

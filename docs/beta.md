@@ -13,7 +13,7 @@ docker compose up -d
 ```
 
 1. Open `http://<this host>:3696` straight away: until the owner exists, anyone who can reach the hub can create it.
-2. Create your account (the username starts as `admin`). Cha Dash then offers to add a passkey: skip it for now on plain HTTP, and add one later in Settings → Security once you have HTTPS.
+2. Create your account (the username starts as `admin`). Cha Dash then offers to add a passkey: skip it for now on plain HTTP, and add one later in Settings → Account once you have HTTPS.
 3. **Connect your home**: import your Homepage config, let it look at the machines you name, or add services one by one. Each form shows how to make a key that can only read.
 
 That's the whole install: no YAML to write, and no settings required. Running behind a reverse proxy, keeping the vault key elsewhere, backups and the rest are in [deploy/README.md](../deploy/README.md).

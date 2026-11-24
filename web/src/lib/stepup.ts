@@ -25,7 +25,7 @@ export type StepUpBegin =
 const NO_METHOD = new Set(['passkey_required', 'no_passkey', 'step_up_unavailable', 'passkeys_unavailable']);
 
 export const PASSKEY_ONLY_MESSAGE =
-  'This hub asks for a passkey before destructive actions, and your account doesn’t have one yet. Add one in Settings → Security, then try again.';
+  'This hub asks for a passkey before destructive actions, and your account doesn’t have one yet. Add one in Settings → Account, then try again.';
 
 /** Ask the hub how to step up. A refusal that leaves no way (Passkey only, no passkey) comes back as `none`. */
 export async function beginStepUp(): Promise<StepUpBegin> {

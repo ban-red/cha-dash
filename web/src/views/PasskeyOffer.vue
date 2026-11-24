@@ -50,14 +50,14 @@ function next(): void {
       <div>
         <h1 id="pk-offer-h">{{ done ? 'You’re set.' : 'Add a passkey?' }}</h1>
         <p class="lede">
-          <template v-if="done">{{ done }} Next time, choose “Sign in with a passkey”. Add more for other devices in Settings → Security.</template>
+          <template v-if="done">{{ done }} Next time, choose “Sign in with a passkey”. Add more for other devices in Settings → Account.</template>
           <template v-else>Sign in with Touch ID, Face ID, Windows Hello or a security key instead of typing your password. The password keeps working.</template>
         </p>
       </div>
 
       <div v-if="!done && support !== 'ok'" class="form-error door-note" role="note">
         <Glyph kind="lock" />
-        <span>{{ support === 'insecure' ? INSECURE_MESSAGE : UNSUPPORTED_MESSAGE }} You can add one later in Settings → Security.</span>
+        <span>{{ support === 'insecure' ? INSECURE_MESSAGE : UNSUPPORTED_MESSAGE }} You can add one later in Settings → Account.</span>
       </div>
       <div v-if="error" class="form-error" role="alert"><Glyph kind="attn" /><span>{{ error }}</span></div>
 

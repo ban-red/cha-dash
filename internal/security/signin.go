@@ -1,6 +1,6 @@
 package security
 
-// Settings → Security → Sign-in (ADR-0022): the OIDC provider, forward-auth
+// Settings → Sign-in (ADR-0022): the OIDC provider, forward-auth
 // and the group mappings they share, in the settings row SignInKey as a
 // JSON object, and the provider's client secret in the vault at
 // auth.OIDCClientSecretName. internal/auth enforces them, reading them
@@ -270,7 +270,7 @@ func (s *Service) handleTestSignIn(w http.ResponseWriter, r *http.Request, a *au
 	}
 	if set.OIDCReady() {
 		id, _ := auth.FromContext(r.Context())
-		u, err := a.BeginOIDCTest(w, r, id.User.ID, "/settings/security")
+		u, err := a.BeginOIDCTest(w, r, id.User.ID, "/settings/signin")
 		if err != nil {
 			v.OK, v.Error = false, err.Error()
 		} else {

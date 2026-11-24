@@ -878,7 +878,7 @@ watch(id, async (now, before) => {
           <p v-else-if="audit.state === 'idle' && audit.target === id" class="rs-hint">Nothing in the audit log for it yet.</p>
           <div class="rs-acts">
             <UiButton v-if="audit.next" size="sm" :aria-busy="audit.state === 'loading' || undefined" @click="loadAudit(true)">Older</UiButton>
-            <UiButton variant="ghost" size="sm" @click="openAudit">Open in Settings → Audit</UiButton>
+            <UiButton variant="ghost" size="sm" @click="openAudit">Open in Settings → Audit log</UiButton>
           </div>
         </template>
         <p v-else class="rs-hint">Older history is in the audit log, for admins and the owner.</p>

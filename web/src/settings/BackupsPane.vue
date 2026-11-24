@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings → Backups (14 · v0.4, "The coverage map"): every guest,
+ * Settings → Backup health (14 · v0.4, "The coverage map"): every guest,
  * container with volumes, Unraid share and flash drive, what backs it up,
  * and how fresh its newest good backup is, grouped by state, what needs you
  * first. Read from the `backups` topic, as this viewer may see it.

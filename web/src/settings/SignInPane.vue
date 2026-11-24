@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings → Security → Sign-in (owner only; ADR-0022): one identity
+ * Settings → Sign-in (owner only; ADR-0022): one identity
  * provider over OIDC, forward-auth headers from a trusted proxy, the
  * group → role mappings both use, creating accounts on a first sign-in,
  * and hiding the password form.
@@ -158,7 +158,7 @@ onMounted(load);
 
 <template>
   <section v-if="status !== 'absent'" class="st-section si" aria-labelledby="si-h">
-    <header><h3 id="si-h">Sign-in</h3></header>
+    <header><h3 id="si-h">How people sign in</h3></header>
     <p class="st-lede">
       Let people sign in with your identity provider (Pocket ID, Authelia, authentik, Keycloak, Kanidm) or through a proxy that has already signed them in.
       Accounts are linked by the provider’s ID, never by email. You can always sign in here with your password or passkey.

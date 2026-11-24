@@ -2,7 +2,7 @@
 /**
  * A discovery in the Inbox: services the hub sees through what's connected
  * but doesn't read yet (model/leads.ts), one item however many there are.
- * Review opens Settings → Bring in → Discover, where they go through the
+ * Review opens Settings → Import & discover → Discover, where they go through the
  * Review sheet; Dismiss remembers the answer hub-wide, with Undo. Nothing
  * is connected without asking.
  */

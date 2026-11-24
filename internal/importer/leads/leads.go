@@ -1,4 +1,4 @@
-// Package leads turns the services Settings → Bring in → Discover found into
+// Package leads turns the services Settings → Import & discover → Discover found into
 // a plan, so they go through the same Review sheet, History and Revert as an
 // import: each lead is a connection, and a tile in a "Discovered" section.
 // The web sends what it found (an integration and the address it reads);

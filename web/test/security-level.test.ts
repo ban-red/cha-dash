@@ -99,13 +99,14 @@ describe('Settings → Security → Security level', () => {
     expect(posture).toBe('strict');
   });
 
-  it('sits at the top of the Security pane, above passkeys, and says so when it can’t load', async () => {
+  it('sits at the top of the Security pane, which holds the hub’s rules and not your passkeys, and says so when it can’t load', async () => {
     fakeFetch({ 'GET /api/auth/passkeys': { status: 200, body: [] } });
     const { mountIn } = harness();
     const w = mountIn(SecurityPane);
     await flushPromises();
+    await flushPromises();
     const headings = w.findAll('.st-section > header h3').map((h) => h.text());
-    expect(headings).toEqual(['Security level', 'Confirming destructive actions', 'Agents', 'Passkeys', 'Where Cha Dash runs']);
+    expect(headings).toEqual(['Security level', 'Confirming destructive actions', 'Agents']);
     expect(w.find('.st-section .st-note.bad').text()).toContain('doesn’t have that yet');
   });
 });

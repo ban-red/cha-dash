@@ -14,7 +14,7 @@ import (
 )
 
 // LevelKey is the hub database's settings row for the level an admin chose
-// in Settings → History, a JSON string. Without it, CHADASH_HISTORY decides.
+// in Settings → Retention, a JSON string. Without it, CHADASH_HISTORY decides.
 // LimitKey holds the size limit, a JSON number of bytes (0: none); without
 // it, DefaultMaxBytes.
 // ExcludeKey holds the instances whose metrics aren't recorded, a JSON
@@ -156,7 +156,7 @@ type InstanceStats struct {
 	Bytes  int64 // chunk data
 }
 
-// TierNames are the tiers as Settings → History names them.
+// TierNames are the tiers as Settings → Retention names them.
 var TierNames = [...]string{Minute: "1m", Quarter: "15m", Hour: "1h", Day: "1d"}
 
 // Stats reads what history.db holds.

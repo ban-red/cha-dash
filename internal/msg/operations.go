@@ -1,7 +1,7 @@
 package msg
 
 // Operations (v0.4, wave 28): the incident timeline (internal/timeline,
-// internal/server/timeline.go), incident retention in Settings → History,
+// internal/server/timeline.go), incident retention in Settings → Retention,
 // the PVE notifications webhook (internal/pvehook) and the morning digest
 // (internal/notify/digest.go).
 func init() {
@@ -37,7 +37,7 @@ func init() {
 		"incidents.not_acknowledged":     "It isn't acknowledged.",
 		"incidents.note_long":            "Keep the note under {max} characters.",
 
-		// Settings → History: incident retention.
+		// Settings → Retention: incident retention.
 		"incidents.bad_keep":   "incident_keep_ms is 7, 30, 90, 180 or 365 days in milliseconds",
 		"incidents.failed":     "The incident retention couldn't be saved.",
 		"history.nothing":      "send level, max_bytes, exclude, exclude_keys, keep or incident_keep_ms",

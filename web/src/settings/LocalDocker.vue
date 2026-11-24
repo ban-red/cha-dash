@@ -9,7 +9,7 @@
  * Only this host is asked: the compose sidecar (chadash-node or the socket
  * proxy beside the hub), the Docker socket if it's mounted, and the host's
  * Docker API on 2375 through host.docker.internal or the default bridge's
- * gateway. Never a range or another machine; Bring in → Discover does that
+ * gateway. Never a range or another machine; Import & discover does that
  * when the owner names one. Docker needs no credential, so a ready engine is
  * added in one click; anything else opens the add form, filled in.
  */

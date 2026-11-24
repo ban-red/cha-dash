@@ -7,6 +7,10 @@
  *   /settings/integrations/new         the catalog
  *   /settings/integrations/new/{type}  the add form
  *   /settings/integrations/{id}        the edit form (?field=… focuses a field)
+ *
+ * Below the list, folded under "More": Dozzle's address and (the owner's)
+ * integrations installed from spec files. "Guided setup" opens the first-run
+ * wizard again.
  */
 import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
@@ -151,8 +155,8 @@ onMounted(() => {
       <header>
         <h3 id="inst-h">Connected</h3>
         <span v-if="integrations.instances.length" class="st-meta">{{ integrations.instances.length }}<template v-if="needHelp"> · {{ needHelp }} need{{ needHelp === 1 ? 's' : '' }} attention</template></span>
-        <UiButton variant="ghost" size="sm" @click="openGuide">Setup guide</UiButton>
-        <UiButton variant="primary" size="sm" :href="'/settings/integrations/new'" @click.prevent="navigate('/settings/integrations/new')">Add integration</UiButton>
+        <UiButton variant="ghost" size="sm" @click="openGuide">Guided setup</UiButton>
+        <UiButton v-if="integrations.instances.length" variant="primary" size="sm" :href="'/settings/integrations/new'" @click.prevent="navigate('/settings/integrations/new')">Add integration</UiButton>
       </header>
       <div v-if="integrations.instancesStatus === 'loading' && !integrations.instances.length" class="st-skel" aria-busy="true">
         <span class="skel"></span><span class="skel"></span><span class="skel"></span>
@@ -196,8 +200,12 @@ onMounted(() => {
       </ul>
       </template>
     </section>
-    <DozzleSetting />
-    <InstalledSpecs v-if="owner" />
+    <!-- Rarely changed: folded, so the list stays the pane. -->
+    <details class="st-more">
+      <summary>More: <span>Dozzle log links{{ owner ? ', integrations from spec files' : '' }}</span></summary>
+      <DozzleSetting />
+      <InstalledSpecs v-if="owner" />
+    </details>
   </template>
 </template>
 
