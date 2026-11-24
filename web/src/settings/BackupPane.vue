@@ -23,6 +23,7 @@ import { computed, reactive, ref, useTemplateRef, watch } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
 import { ApiError, api } from '../lib/api';
 import { absolute } from '../lib/format';
+import { useLeaveGuard } from '../lib/leave';
 import { navigate, settingsPath } from '../lib/router';
 import {
   ACTION_WORDS,
@@ -143,6 +144,10 @@ const passError = ref('');
 const dragging = ref(false);
 const done = ref<BackupPreview | undefined>(undefined);
 const picker = useTemplateRef<HTMLInputElement>('picker');
+
+// A Home file chosen or pasted and not imported: leaving asks. No Save
+// there: an import is applied only after its review.
+useLeaveGuard({ when: () => !!yaml.value.trim() && step.value !== 'applying', what: () => 'The Home file to import' });
 
 const bundled = computed(() => hasBundle(yaml.value));
 const busy = computed(() => step.value === 'previewing' || step.value === 'applying');

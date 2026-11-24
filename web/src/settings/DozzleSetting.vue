@@ -11,6 +11,7 @@ import Glyph from '../ui/marks/Glyph.vue';
 import { api } from '../lib/api';
 import { hubWords } from '../lib/actions';
 import { loadDozzle } from '../lib/dozzle';
+import { useLeaveGuard } from '../lib/leave';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
@@ -35,8 +36,10 @@ async function load(): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
-  if (saving.value || draft.value.trim() === saved.value) return;
+/** Save the address. Resolves whether it's saved (or was already). */
+async function save(): Promise<boolean> {
+  if (draft.value.trim() === saved.value) return true;
+  if (saving.value) return false;
   saving.value = true;
   saveError.value = '';
   try {
@@ -44,12 +47,16 @@ async function save(): Promise<void> {
     saved.value = draft.value = typeof v?.url === 'string' ? v.url : '';
     void loadDozzle(true);
     ui.toast(saved.value ? 'Containers now link to their logs in Dozzle.' : 'Dozzle links are off.');
+    return true;
   } catch (err) {
     saveError.value = hubWords(err, 'The address wasn’t saved.');
+    return false;
   } finally {
     saving.value = false;
   }
 }
+
+useLeaveGuard({ when: () => status.value === 'ready' && draft.value.trim() !== saved.value, what: () => 'The Dozzle address', save });
 
 onMounted(load);
 </script>

@@ -4,7 +4,7 @@
  * owner only. The hub's side is faked to the wave 33 contract.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import DisplaysPane from '../src/settings/DisplaysPane.vue';
 import SettingsSheet from '../src/settings/SettingsSheet.vue';
@@ -15,6 +15,9 @@ import { axeViolations } from './axe';
 import { fakeFetch, type Handler } from './fake-fetch';
 import { docs, withIncidents } from './fixtures';
 import { harness } from './harness';
+
+// A form left with edits keeps its leave guard until it unmounts: unmount after each test.
+enableAutoUnmount(afterEach);
 
 const SECRET = 'cdc_aaaaaaaaaaaaaaaaaaaaaaaaaa_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const T = Date.parse('2026-10-03T14:00:00Z');

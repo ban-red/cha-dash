@@ -33,6 +33,7 @@ import { asRole, assignableRoles, ROLE_WORDS, type Role } from '../model/roles';
 import { StepUpCancelled } from '../stores/actions';
 import { MIN_PASSWORD, passwordLength, USERNAME_RE, useSession, type User } from '../stores/session';
 import { focusFirst } from '../lib/focus';
+import { useLeaveGuard } from '../lib/leave';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
@@ -168,6 +169,10 @@ async function add(): Promise<void> {
     saving.value = false;
   }
 }
+
+// Typed and unsaved: leaving asks. No Save there, since the hub may want a step-up for either.
+useLeaveGuard({ when: () => adding.value && !!(draft.username.trim() || draft.password), what: () => 'The new user' });
+useLeaveGuard({ when: () => users.value.some(roleDirty), what: () => 'A role change' });
 
 // ── transfer ownership (T3) ──
 const transferring = ref('');

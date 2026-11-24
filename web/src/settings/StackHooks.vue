@@ -15,6 +15,7 @@ import Glyph from '../ui/marks/Glyph.vue';
 import { ago, absolute, plural } from '../lib/format';
 import { hubWords } from '../lib/actions';
 import { focusFirst } from '../lib/focus';
+import { useLeaveGuard } from '../lib/leave';
 import { navigate, stackPath } from '../lib/router';
 import { StepUpCancelled } from '../stores/actions';
 import { useSession } from '../stores/session';
@@ -125,6 +126,13 @@ function startAdd(): void {
   void loadFollows();
   void focusFirst(`${uid}-url`);
 }
+
+// A remote typed and not made yet: leaving asks. No Save there: a new
+// webhook shows its secret once, and may ask for a step-up.
+useLeaveGuard({
+  when: () => adding.value && !!url.value.trim(),
+  what: () => 'The new webhook',
+});
 
 function cancelAdd(): void {
   adding.value = false;

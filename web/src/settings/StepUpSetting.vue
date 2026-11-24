@@ -16,6 +16,7 @@
 import { onMounted, ref, useId } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
 import { api } from '../lib/api';
+import { useLeaveGuard } from '../lib/leave';
 import { StepUpCancelled } from '../stores/actions';
 import { hubWords } from '../lib/actions';
 import { useUi } from '../stores/ui';
@@ -61,6 +62,9 @@ async function load(): Promise<void> {
     loadError.value = hubWords(err, 'This setting couldn’t be loaded.');
   }
 }
+
+// No Save in the leave dialog: this one asks for a step-up.
+useLeaveGuard({ when: () => status.value === 'ready' && choice.value !== mode.value, what: () => 'How destructive actions are confirmed' });
 
 async function save(): Promise<void> {
   const next = choice.value;

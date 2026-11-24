@@ -24,6 +24,7 @@
 import { computed, onMounted, ref, useId } from 'vue';
 import { ApiError, api } from '../lib/api';
 import { ago } from '../lib/format';
+import { useLeaveGuard } from '../lib/leave';
 import { StepUpCancelled } from '../stores/actions';
 import { loadCatalog } from '../stores/integrations';
 import { useUi } from '../stores/ui';
@@ -93,6 +94,10 @@ async function load(): Promise<void> {
   now.value = Date.now();
 }
 onMounted(load);
+
+// A spec typed or picked and not installed: leaving asks. No Save there:
+// installing needs its review (Check) and a step-up.
+useLeaveGuard({ when: () => adding.value && !!yaml.value.trim(), what: () => 'The new spec' });
 
 function startAdd(): void {
   adding.value = true;

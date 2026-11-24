@@ -29,6 +29,7 @@ import SchemaField from './SchemaField.vue';
 import TestResultView from './TestResultView.vue';
 import { FORM } from './form';
 import { ApiError } from '../lib/api';
+import { useLeaveGuard } from '../lib/leave';
 import { ago } from '../lib/format';
 import { back, navigate, settingsPath } from '../lib/router';
 import { takeDraft } from '../onboarding/draft';
@@ -110,7 +111,8 @@ const saving = ref(false);
 const saveError = ref('');
 const confirmDelete = ref(false);
 const deleting = ref(false);
-let initial = '';
+/** The name and config as last loaded or saved: a ref, so `dirty` clears the moment a save lands. */
+const initial = ref('');
 /** The config as the form started (defaults, a discovery's address): typing past it is what counts as progress. */
 let startConfig = '';
 
@@ -120,7 +122,7 @@ const errors = computed<Errors>(() => {
   if (!name.value.trim()) e['name'] = 'Give it a name.';
   return e;
 });
-const dirty = computed(() => JSON.stringify({ n: name.value.trim(), c: config.value }) !== initial || Object.values(secrets).some((v) => v !== '') || cleared.size > 0);
+const dirty = computed(() => JSON.stringify({ n: name.value.trim(), c: config.value }) !== initial.value || Object.values(secrets).some((v) => v !== '') || cleared.size > 0);
 const savedAct = computed(() => (control.value && detail.value ? actStatus(control.value, schema.value, detail.value.config ?? {}, held.value) : undefined));
 const currentAct = computed(() => (control.value ? actStatus(control.value, schema.value, config.value, kept.value, secrets) : undefined));
 const readOnly = computed(() => isReadOnly(config.value));
@@ -173,7 +175,7 @@ function reset(d: InstanceDetail | undefined): void {
   cleared.clear();
   touched.clear();
   showAll.value = false;
-  initial = JSON.stringify({ n: name.value.trim(), c: config.value });
+  initial.value = JSON.stringify({ n: name.value.trim(), c: config.value });
   startConfig = JSON.stringify(config.value);
 }
 
@@ -309,14 +311,18 @@ async function runTest(): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
+/**
+ * Save the form. Resolves true once it's on the hub. From the leave dialog
+ * (`leaving`) a new one doesn't open its own page: the way out goes on.
+ */
+async function save(opts: { leaving?: boolean } = {}): Promise<boolean> {
   showAll.value = true;
   saveError.value = '';
   if (Object.keys(errors.value).length) {
     await focusField_(firstError());
-    return;
+    return false;
   }
-  if (await partialControl()) return;
+  if (await partialControl()) return false;
   saving.value = true;
   const typed = typedSecrets(secrets);
   try {
@@ -324,13 +330,16 @@ async function save(): Promise<void> {
     if (!d) {
       const id = await createInstance({ integration: entry.value?.id ?? integrationId ?? '', name: name.value.trim(), config: config.value, secrets: typed });
       for (const k of Object.keys(secrets)) delete secrets[k];
+      // Saved: nothing left to lose, so the steps below don't ask.
+      initial.value = JSON.stringify({ n: name.value.trim(), c: config.value });
       ui.toast(`Saved ${name.value.trim()}. Cha Dash starts reading it now.`);
+      if (opts.leaving) return true;
       // From the first-run wizard: back to it, where the new one shows as connected.
       if (onboarding.open) back('/');
       else navigate(settingsPath('integrations', id), { replace: true });
-      return;
+      return true;
     }
-    const was = JSON.parse(initial) as { n: string; c: unknown };
+    const was = JSON.parse(initial.value) as { n: string; c: unknown };
     const body: { name?: string; config?: unknown; secrets?: Record<string, string | null> } = {};
     if (was.n !== name.value.trim()) body.name = name.value.trim();
     if (JSON.stringify(was.c) !== JSON.stringify(config.value)) body.config = config.value;
@@ -350,12 +359,20 @@ async function save(): Promise<void> {
     }
     reset(fresh);
     ui.toast(`Saved ${fresh.name}.`);
+    return true;
   } catch (err) {
     saveError.value = errorWords(err, 'Couldn’t save. Nothing changed.');
+    return false;
   } finally {
     saving.value = false;
   }
 }
+
+useLeaveGuard({
+  when: () => status.value === 'ready' && dirty.value && !deleting.value,
+  what: () => (detail.value ? detail.value.name : `The new ${kindName.value}`),
+  save: () => save({ leaving: true }),
+});
 
 async function remove(): Promise<void> {
   const d = detail.value;
@@ -443,7 +460,7 @@ const nameError = computed(() => (showAll.value || touched.has('name') ? errors.
 
       <div :class="['ed-grid', { 'has-recipe': recipe, 'recipe-first': recipe && isNew }]">
         <div class="ed-main">
-          <form class="st-form" novalidate :aria-label="isNew ? `Add ${kindName}` : `Edit ${detail?.name}`" @submit.prevent="save">
+          <form class="st-form" novalidate :aria-label="isNew ? `Add ${kindName}` : `Edit ${detail?.name}`" @submit.prevent="save()">
             <div :class="['field', { 'st-focus': focusPath === 'name' }]">
               <div class="label-row"><label for="f-name">Name</label></div>
               <input

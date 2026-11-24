@@ -30,6 +30,7 @@ import { computed, onMounted, ref, useId } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
 import { api } from '../lib/api';
 import { fmtInt, shortDate } from '../lib/format';
+import { useLeaveGuard } from '../lib/leave';
 import type { HistoryLevel } from '../model/history';
 import { errorWords, integrations, loadInstances } from '../stores/integrations';
 import { useUi } from '../stores/ui';
@@ -164,9 +165,9 @@ const keepProblem = computed(() => {
   return '';
 });
 
-async function saveKeep(): Promise<void> {
+async function saveKeep(): Promise<boolean> {
   const v = view.value;
-  if (!v || !keepDirty.value || keeping.value || keepProblem.value) return;
+  if (!v || !keepDirty.value || keeping.value || keepProblem.value) return false;
   const keep: Record<string, number | null> = {};
   for (const t of v.tiers) {
     const c = keepChoice.value[t.tier] ?? DEFAULT;
@@ -178,9 +179,11 @@ async function saveKeep(): Promise<void> {
     view.value = await api<HistoryView>('/api/settings/history', { method: 'PUT', body: { keep } });
     syncKeep();
     ui.toast('History keeps each level of detail as chosen. Older points go within a minute.');
+    return true;
   } catch (err) {
     syncKeep();
     keepError.value = errorWords(err, 'How long history is kept wasn’t changed.');
+    return false;
   } finally {
     keeping.value = false;
   }
@@ -200,16 +203,23 @@ async function savePatterns(next: string[], done: string): Promise<boolean> {
     patterning.value = false;
   }
 }
-async function addPattern(): Promise<void> {
+async function addPattern(): Promise<boolean> {
   const v = view.value;
   const p = pattern.value.trim();
-  if (!v || !p || patterning.value) return;
+  if (!v || !p || patterning.value) return false;
   if (v.exclude_keys.some((k) => k.pattern === p)) {
     patternError.value = `${p} is already left out.`;
-    return;
+    return false;
   }
-  if (await savePatterns([...v.exclude_keys.map((k) => k.pattern), p], `Metrics matching ${p} are left out of history.`)) pattern.value = '';
+  if (!(await savePatterns([...v.exclude_keys.map((k) => k.pattern), p], `Metrics matching ${p} are left out of history.`))) return false;
+  pattern.value = '';
+  return true;
 }
+/** A pattern typed and not added yet (one already left out loses nothing). */
+const patternDirty = computed(() => {
+  const p = pattern.value.trim();
+  return !!p && !(view.value?.exclude_keys ?? []).some((k) => k.pattern === p);
+});
 function removePattern(p: string): void {
   const v = view.value;
   if (!v || patterning.value) return;
@@ -235,9 +245,9 @@ async function load(): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
+async function save(): Promise<boolean> {
   const v = view.value;
-  if (!v || v.level === choice.value || saving.value) return;
+  if (!v || v.level === choice.value || saving.value) return false;
   const level = LEVELS.find((l) => l.id === choice.value)!;
   saving.value = true;
   saveError.value = '';
@@ -245,9 +255,11 @@ async function save(): Promise<void> {
     view.value = await api<HistoryView>('/api/settings/history', { method: 'PUT', body: { level: level.id } });
     choice.value = view.value.level;
     ui.toast(level.id === 'off' ? 'History is off. Nothing new is kept.' : `History: ${level.label}.`);
+    return true;
   } catch (err) {
     choice.value = v.level;
     saveError.value = errorWords(err, 'The history level wasn’t changed.');
+    return false;
   } finally {
     saving.value = false;
   }
@@ -269,9 +281,9 @@ function syncRecorded(): void {
 }
 const excludeDirty = computed(() => byIntegration.value.some((r) => recorded.value[r.id] !== !view.value?.excluded.includes(r.id)));
 
-async function saveExcluded(): Promise<void> {
+async function saveExcluded(): Promise<boolean> {
   const v = view.value;
-  if (!v || !excludeDirty.value || excluding.value) return;
+  if (!v || !excludeDirty.value || excluding.value) return false;
   const exclude = byIntegration.value.filter((r) => recorded.value[r.id] === false).map((r) => r.id);
   // Keep exclusions of connections this page doesn't list.
   for (const id of v.excluded) if (!byIntegration.value.some((r) => r.id === id)) exclude.push(id);
@@ -281,9 +293,11 @@ async function saveExcluded(): Promise<void> {
     view.value = await api<HistoryView>('/api/settings/history', { method: 'PUT', body: { exclude } });
     syncRecorded();
     ui.toast(exclude.length ? `${exclude.length === 1 ? 'One integration is' : `${exclude.length} integrations are`} left out of history.` : 'Every integration is recorded.');
+    return true;
   } catch (err) {
     syncRecorded();
     excludeError.value = errorWords(err, 'What’s recorded wasn’t changed.');
+    return false;
   } finally {
     excluding.value = false;
   }
@@ -304,35 +318,39 @@ async function clearOne(id: string, name: string): Promise<void> {
   }
 }
 
-async function saveLimit(): Promise<void> {
+async function saveLimit(): Promise<boolean> {
   const v = view.value;
-  if (!v || v.max_bytes === limit.value || limiting.value) return;
+  if (!v || v.max_bytes === limit.value || limiting.value) return false;
   limiting.value = true;
   limitError.value = '';
   try {
     view.value = await api<HistoryView>('/api/settings/history', { method: 'PUT', body: { max_bytes: limit.value } });
     limit.value = view.value.max_bytes;
     ui.toast(limit.value === 0 ? 'History has no size limit.' : `History is limited to ${limitWords(limit.value)}.`);
+    return true;
   } catch (err) {
     limit.value = v.max_bytes;
     limitError.value = errorWords(err, 'The size limit wasn’t changed.');
+    return false;
   } finally {
     limiting.value = false;
   }
 }
 
-async function saveIncidentKeep(): Promise<void> {
+async function saveIncidentKeep(): Promise<boolean> {
   const v = view.value;
-  if (!v || v.incident_keep_ms === incidentKeep.value || incidentSaving.value) return;
+  if (!v || v.incident_keep_ms === incidentKeep.value || incidentSaving.value) return false;
   incidentSaving.value = true;
   incidentError.value = '';
   try {
     view.value = await api<HistoryView>('/api/settings/history', { method: 'PUT', body: { incident_keep_ms: incidentKeep.value } });
     incidentKeep.value = view.value.incident_keep_ms;
     ui.toast(`Incidents are kept for ${keepWords(incidentKeep.value)}. Older ones go within the hour.`);
+    return true;
   } catch (err) {
     incidentKeep.value = v.incident_keep_ms;
     incidentError.value = errorWords(err, 'How long incidents are kept wasn’t changed.');
+    return false;
   } finally {
     incidentSaving.value = false;
   }
@@ -352,6 +370,30 @@ async function clear(): Promise<void> {
     clearing.value = false;
   }
 }
+
+/**
+ * Each part of the pane has its own Save; leaving with any of them picked
+ * and not saved asks, and the dialog's Save saves each one in turn,
+ * stopping at the first that fails (its error shows beside it).
+ */
+const parts: { dirty: () => boolean; save: () => Promise<boolean> }[] = [
+  { dirty: () => !!view.value && choice.value !== view.value.level, save },
+  { dirty: () => !!view.value && limit.value !== view.value.max_bytes, save: saveLimit },
+  { dirty: () => keepDirty.value && !keepProblem.value, save: saveKeep },
+  { dirty: () => excludeDirty.value, save: saveExcluded },
+  { dirty: () => patternDirty.value, save: addPattern },
+  { dirty: () => !!view.value && incidentKeep.value !== view.value.incident_keep_ms, save: saveIncidentKeep },
+];
+useLeaveGuard({
+  when: () => status.value === 'ready' && (parts.some((p) => p.dirty()) || keepDirty.value),
+  what: () => 'History settings',
+  async save() {
+    // A keep choice the pane refuses can't be saved: stay, and the sentence beside it says why.
+    if (keepDirty.value && keepProblem.value) return false;
+    for (const p of parts) if (p.dirty() && !(await p.save())) return false;
+    return true;
+  },
+});
 
 onMounted(() => {
   void loadInstances().then(syncRecorded);

@@ -19,6 +19,7 @@ import Glyph from '../ui/marks/Glyph.vue';
 import { api, ApiError } from '../lib/api';
 import { hubWords } from '../lib/actions';
 import { absolute } from '../lib/format';
+import { useLeaveGuard } from '../lib/leave';
 import { ROLE_WORDS } from '../model/roles';
 import { StepUpCancelled } from '../stores/actions';
 import { useUi } from '../stores/ui';
@@ -85,6 +86,9 @@ const dirty = computed(() => {
   const saved = asSettings(v);
   return JSON.stringify({ ...draft.value, oidc: { ...draft.value.oidc, scopes: scopes.value.split(/[\s,]+/).filter(Boolean) } }) !== JSON.stringify(saved);
 });
+
+// No Save in the leave dialog: saving these asks for a step-up.
+useLeaveGuard({ when: () => status.value === 'ready' && dirty.value, what: () => 'Sign-in settings' });
 
 async function save(): Promise<void> {
   if (saving.value || !dirty.value) return;

@@ -28,6 +28,7 @@ import NotifyDevice from './NotifyDevice.vue';
 import { absolute, ago } from '../lib/format';
 import { hubWords } from '../lib/actions';
 import { focusFirst } from '../lib/focus';
+import { useLeaveGuard } from '../lib/leave';
 import { useUi } from '../stores/ui';
 import {
   KIND_WORDS,
@@ -79,19 +80,22 @@ function syncDigest(d: DigestSettings): void {
   digest.value = d;
   digestTime.value = d.time;
 }
-async function saveDigest(patch: { time?: string; all_quiet?: boolean }, e?: Event): Promise<void> {
+/** Save the digest's time or "all quiet". Resolves whether it saved. */
+async function saveDigest(patch: { time?: string; all_quiet?: boolean }, e?: Event): Promise<boolean> {
   if (digestBusy.value) {
     e?.preventDefault();
-    return;
+    return false;
   }
   digestBusy.value = true;
   digestError.value = '';
   try {
     syncDigest(await updateDigest(patch));
     if (patch.time) ui.toast(`The digest goes at ${patch.time}, ${digest.value?.zone ?? 'the hub’s time'}.`);
+    return true;
   } catch (err) {
     digestError.value = hubWords(err, 'The digest wasn’t changed.');
     if (e?.target instanceof HTMLInputElement && digest.value) e.target.checked = digest.value.all_quiet;
+    return false;
   } finally {
     digestBusy.value = false;
   }
@@ -162,13 +166,27 @@ async function toggleChannel(r: NotifyRule, id: string, e: Event): Promise<void>
 const graceDraft = reactive<Record<string, number>>({});
 const graceDirty = (r: NotifyRule) => graceDraft[r.id] !== undefined && graceDraft[r.id] !== r.grace_minutes;
 
-async function saveGrace(r: NotifyRule): Promise<void> {
+/** Save a rule's picked wait. Resolves whether it saved. */
+async function saveGrace(r: NotifyRule): Promise<boolean> {
   const g = graceDraft[r.id];
-  if (g === undefined || g === r.grace_minutes || ruleBusy.value === r.id) return;
-  await setRule(r, { grace_minutes: g });
+  if (g === undefined || g === r.grace_minutes) return true;
+  if (ruleBusy.value === r.id) return false;
+  const ok = await setRule(r, { grace_minutes: g });
   // Saved or not, the select shows what the hub has.
   delete graceDraft[r.id];
+  return ok;
 }
+
+/** A picked wait or digest time not saved yet: leaving asks, and its Save saves them all. */
+useLeaveGuard({
+  when: () => rules.value.some(graceDirty) || (digestDirty.value && !!digestTime.value),
+  what: () => 'Notification rules',
+  async save() {
+    for (const r of rules.value) if (graceDirty(r) && !(await saveGrace(r))) return false;
+    if (digestDirty.value && digestTime.value && !(await saveDigest({ time: digestTime.value }))) return false;
+    return true;
+  },
+});
 
 const GRACE = [1, 2, 5, 10, 15, 30, 60];
 
@@ -259,6 +277,9 @@ const errors = ref<Record<string, string>>({});
 const formError = ref('');
 const saving = ref(false);
 const editingChannel = computed(() => channels.value.find((c) => c.id === editing.value));
+/** The form as it opened: typing past it is what leaving would lose. */
+const formStart = ref('');
+const formDirty = computed(() => editing.value !== '' && JSON.stringify(form) !== formStart.value);
 
 /** Where focus goes when the form closes: the Edit that opened it, or Add a channel. */
 function formOpener(): string[] {
@@ -282,6 +303,7 @@ function openForm(c?: NotifyChannel): void {
     editing.value = 'new';
     Object.assign(form, { kind: 'ntfy', name: '', server: 'https://ntfy.sh', topic: '', url: '', token: '', secret: '', clearToken: false });
   }
+  formStart.value = JSON.stringify(form);
   // The form's first field: the kind for a new channel, else the name.
   void focusFirst(c ? `${uid}-name` : `${uid}-kind-ntfy`, `${uid}-name`);
 }
@@ -309,8 +331,9 @@ function validate(): boolean {
   return Object.keys(e).length === 0;
 }
 
-async function save(): Promise<void> {
-  if (saving.value || !validate()) return;
+/** Save the channel form. Resolves whether it saved. */
+async function save(): Promise<boolean> {
+  if (saving.value || !validate()) return false;
   saving.value = true;
   formError.value = '';
   const body: ChannelInput = { name: form.name.trim() };
@@ -340,6 +363,7 @@ async function save(): Promise<void> {
     editing.value = '';
     await load();
     void focusFirst(...back);
+    return true;
   } catch (err) {
     const fields = (err as { body?: { fields?: { path: string; message: string }[] } }).body?.fields;
     if (fields?.length) {
@@ -348,10 +372,17 @@ async function save(): Promise<void> {
       errors.value = e;
     }
     formError.value = hubWords(err, 'The channel wasn’t saved.');
+    return false;
   } finally {
     saving.value = false;
   }
 }
+
+useLeaveGuard({
+  when: () => formDirty.value,
+  what: () => (editing.value === 'new' ? 'The new channel' : (editingChannel.value?.name ?? 'The channel')),
+  save,
+});
 
 // ── the delivery log ──
 const log = ref<NotifyDelivery[]>([]);

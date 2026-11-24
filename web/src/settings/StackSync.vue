@@ -24,6 +24,7 @@ import Glyph from '../ui/marks/Glyph.vue';
 import { ago, absolute } from '../lib/format';
 import { hubWords } from '../lib/actions';
 import { focusFirst } from '../lib/focus';
+import { useLeaveGuard } from '../lib/leave';
 import { StepUpCancelled } from '../stores/actions';
 import { useSession } from '../stores/session';
 import { useUi } from '../stores/ui';
@@ -145,6 +146,12 @@ const allow = ref<string[]>([]);
 const errors = ref<Record<string, string>>({});
 const formError = ref('');
 const saving = ref(false);
+/** The form as it opened: typing past it is what leaving would lose. */
+const formStart = ref('');
+const formState = () => JSON.stringify([url.value, branch.value, path.value, authKind.value, username.value, secret.value, hostKey.value, mode.value, pollMinutes.value, allow.value]);
+
+// No Save in the leave dialog: saving a follow asks for a step-up.
+useLeaveGuard({ when: () => editing.value && formState() !== formStart.value, what: () => `Follow git for ${props.stack}` });
 
 const defaultPath = computed(() => `${props.stack}/compose.yaml`);
 const allowChoices = computed(() => [...new Set([...props.secretNames, ...allow.value])].sort());
@@ -166,6 +173,7 @@ function startEdit(): void {
   tested.value = undefined;
   testError.value = '';
   editing.value = true;
+  formStart.value = formState();
   void focusFirst(`${uid}-url`);
 }
 

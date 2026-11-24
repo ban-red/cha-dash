@@ -17,6 +17,7 @@ import { computed, nextTick, onMounted, reactive, ref, useId } from 'vue';
 import { api } from '../lib/api';
 import { hubWords } from '../lib/actions';
 import { absolute } from '../lib/format';
+import { useLeaveGuard } from '../lib/leave';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
@@ -36,6 +37,10 @@ const saving = ref(false);
 const made = ref<CreatedToken | undefined>();
 const hubUrl = ref('');
 const copied = ref<'' | 'env' | 'command'>('');
+
+// A name typed and no token made yet: leaving asks. No Save there: the
+// token is shown once, and the way out would hide it.
+useLeaveGuard({ when: () => !made.value && !!draft.name.trim(), what: () => 'The new node' });
 
 onMounted(() => document.getElementById(`${uid}-name`)?.focus());
 

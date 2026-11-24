@@ -27,6 +27,7 @@ import { hubWords } from '../lib/actions';
 import { useUi } from '../stores/ui';
 import { copyText } from './recipe';
 import { focusFirst } from '../lib/focus';
+import { useLeaveGuard } from '../lib/leave';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
 
@@ -210,18 +211,29 @@ function cancelEdit(d: HubDisplay): void {
   void focusFirst(`${uid}-eb-${d.id}`, 'dpl-h');
 }
 
-async function saveEdit(d: HubDisplay): Promise<void> {
-  if (busy.value) return;
+/** The edit, as the PATCH body it adds up to: empty when nothing changed. */
+function editBody(d: HubDisplay): { name?: string; style?: Style; quiet?: Quiet | null } {
+  const body: { name?: string; style?: Style; quiet?: Quiet | null } = {};
+  if (edit.name.trim() !== d.name) body.name = edit.name.trim();
+  if (edit.style !== (d.style ?? 'wall')) body.style = edit.style;
+  const quiet = edit.quietOn ? { start: edit.start, end: edit.end } : null;
+  if (JSON.stringify(quiet) !== JSON.stringify(d.quiet)) body.quiet = quiet;
+  return body;
+}
+
+/** Save a display's edit. Resolves whether it's saved (or there was nothing to save). */
+async function saveEdit(d: HubDisplay): Promise<boolean> {
+  if (busy.value) return false;
   editError.value = '';
   const name = edit.name.trim();
   if (!name) {
     editError.value = 'A display needs a name.';
-    return;
+    return false;
   }
   const q = quietOf(edit);
   if ('error' in q) {
     editError.value = q.error;
-    return;
+    return false;
   }
   const body: { name?: string; style?: Style; quiet?: Quiet | null } = {};
   if (name !== d.name) body.name = name;
@@ -229,7 +241,7 @@ async function saveEdit(d: HubDisplay): Promise<void> {
   if (JSON.stringify(q.quiet) !== JSON.stringify(d.quiet)) body.quiet = q.quiet;
   if (!Object.keys(body).length) {
     cancelEdit(d);
-    return;
+    return true;
   }
   busy.value = d.id;
   try {
@@ -237,12 +249,24 @@ async function saveEdit(d: HubDisplay): Promise<void> {
     displays.value = displays.value.map((x) => (x.id === d.id ? { ...x, ...(res?.display ?? body) } : x));
     editing.value = '';
     void focusFirst(`${uid}-eb-${d.id}`, 'dpl-h');
+    return true;
   } catch (err) {
     editError.value = hubWords(err, 'The display wasn’t changed.');
+    return false;
   } finally {
     busy.value = '';
   }
 }
+
+const editingDisplay = computed(() => displays.value.find((d) => d.id === editing.value));
+
+// A new display is made from its own form, which then shows its link once: no Save in the leave dialog for it.
+useLeaveGuard({ when: () => creating.value && !!draft.name.trim(), what: () => 'The new display' });
+useLeaveGuard({
+  when: () => !!editingDisplay.value && Object.keys(editBody(editingDisplay.value)).length > 0,
+  what: () => editingDisplay.value?.name ?? 'The display',
+  save: () => (editingDisplay.value ? saveEdit(editingDisplay.value) : Promise.resolve(true)),
+});
 
 // ── revoke ──
 const revoking = ref('');

@@ -17,6 +17,7 @@
 import { onMounted, ref, useId } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
 import { api } from '../lib/api';
+import { useLeaveGuard } from '../lib/leave';
 import { errorWords } from '../stores/integrations';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
@@ -58,10 +59,12 @@ async function load(): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
+/** Save the picked level. Resolves whether it's saved (or was already). */
+async function save(): Promise<boolean> {
   const v = view.value;
   const level = v?.levels.find((l) => l.id === choice.value);
-  if (!v || !level || v.posture === level.id || saving.value) return;
+  if (!v || !level || v.posture === level.id) return true;
+  if (saving.value) return false;
   saving.value = true;
   saveError.value = '';
   try {
@@ -69,13 +72,17 @@ async function save(): Promise<void> {
     view.value = res ?? { ...v, posture: level.id };
     choice.value = view.value.posture;
     ui.toast(`Security level: ${level.label.split(' · ')[0]}.`);
+    return true;
   } catch (err) {
     choice.value = v.posture;
     saveError.value = errorWords(err, 'The security level wasn’t changed.');
+    return false;
   } finally {
     saving.value = false;
   }
 }
+
+useLeaveGuard({ when: () => status.value === 'ready' && !!view.value && choice.value !== view.value.posture, what: () => 'The security level', save });
 
 onMounted(load);
 </script>

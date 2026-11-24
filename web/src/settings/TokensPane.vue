@@ -31,6 +31,7 @@ import { useSession } from '../stores/session';
 import { useUi } from '../stores/ui';
 import { copyText } from './recipe';
 import { focusFirst } from '../lib/focus';
+import { useLeaveGuard } from '../lib/leave';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
 import type { TokenKind } from '../model/types';
@@ -146,15 +147,23 @@ const nameError = ref('');
 const DAY_CHOICES = [30, 90, 180, 365];
 /** The secret just made: shown once, until Done. */
 const fresh = ref<{ token: HubToken; secret: string } | undefined>();
+/** The form as it opened. */
+const draftStart = ref('');
+
+// A form filled in and not made yet: leaving asks. No Save there: making
+// a token shows its secret once, and the way out would hide it.
+useLeaveGuard({ when: () => creating.value && !!draftStart.value && JSON.stringify(draft) !== draftStart.value, what: () => 'The new token' });
 const copied = ref(false);
 
 async function startCreate(): Promise<void> {
   creating.value = true;
+  draftStart.value = '';
   Object.assign(draft, { name: '', days: 90, kind: 'api', reads: [], run: 'none', actions: [], extra: '', agentReads: ['graph.read'], propose: [], narrow: '', narrowTo: '' });
   nameError.value = '';
   createError.value = '';
   await loadCatalog();
   if (catalog.value) draft.days = catalog.value.default_days;
+  draftStart.value = JSON.stringify(draft);
   await nextTick();
   document.getElementById(`${uid}-name`)?.focus();
 }

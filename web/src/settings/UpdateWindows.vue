@@ -19,6 +19,7 @@ import { api } from '../lib/api';
 import { hubWords } from '../lib/actions';
 import { focusFirst } from '../lib/focus';
 import { absolute } from '../lib/format';
+import { useLeaveGuard } from '../lib/leave';
 import { useLive } from '../stores/live';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
@@ -54,6 +55,8 @@ const editing = ref<WindowView | 'new'>();
 const form = ref({ name: '', hosts: [] as string[], start: '', end: '', weekly: true });
 const formError = ref('');
 const saving = ref(false);
+/** The form as it opened: typing past it is what leaving would lose. */
+const formStart = ref('');
 
 function openForm(w?: WindowView): void {
   editing.value = w ?? 'new';
@@ -68,6 +71,7 @@ function openForm(w?: WindowView): void {
     const end = new Date(d.getTime() + 3 * 3600_000);
     form.value = { name: '', hosts: [], start: localInput(d.toISOString()), end: localInput(end.toISOString()), weekly: true };
   }
+  formStart.value = JSON.stringify(form.value);
 }
 function closeForm(): void {
   editing.value = undefined;
@@ -82,12 +86,13 @@ const input = computed<WindowInput>(() => ({
   weekly: form.value.weekly,
 }));
 
-async function save(): Promise<void> {
-  if (saving.value) return;
+/** Save the window. Resolves whether it saved. */
+async function save(): Promise<boolean> {
+  if (saving.value) return false;
   const problem = windowProblem(input.value);
   if (problem) {
     formError.value = problem;
-    return;
+    return false;
   }
   saving.value = true;
   formError.value = '';
@@ -98,12 +103,20 @@ async function save(): Promise<void> {
     ui.toast(w && w !== 'new' ? `Saved ${input.value.name}.` : `Added ${input.value.name}.`);
     editing.value = undefined;
     emit('changed');
+    return true;
   } catch (err) {
     formError.value = hubWords(err, 'The window wasn’t saved.');
+    return false;
   } finally {
     saving.value = false;
   }
 }
+
+useLeaveGuard({
+  when: () => !!editing.value && JSON.stringify(form.value) !== formStart.value,
+  what: () => (editing.value && editing.value !== 'new' ? editing.value.name : 'The new maintenance window'),
+  save,
+});
 
 // ── delete ───────────────────────────────────────────────────────────────
 

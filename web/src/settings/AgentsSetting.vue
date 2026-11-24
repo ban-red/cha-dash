@@ -16,6 +16,7 @@ import { computed, onMounted, reactive, ref, useId } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
 import { api } from '../lib/api';
 import { hubWords } from '../lib/actions';
+import { useLeaveGuard } from '../lib/leave';
 import type { AgentSettings } from '../model/types';
 import { useUi } from '../stores/ui';
 import UiButton from '../ui/Button.vue';
@@ -54,11 +55,13 @@ async function load(): Promise<void> {
   }
 }
 
-async function save(): Promise<void> {
-  if (!changed.value || saving.value) return;
+/** Save the setting. Resolves whether it's saved (or nothing changed). */
+async function save(): Promise<boolean> {
+  if (!changed.value) return true;
+  if (saving.value) return false;
   if (!limitsOK.value) {
     saveError.value = 'Limits are 1 to 20 proposals waiting and 1 to 200 an hour.';
-    return;
+    return false;
   }
   saving.value = true;
   saveError.value = '';
@@ -66,13 +69,17 @@ async function save(): Promise<void> {
   try {
     take(await api<AgentSettings>('/api/settings/agents', { method: 'PUT', body: { ...draft } }));
     ui.toast(saved.value.enabled ? (wasOn ? 'Agent limits saved.' : 'Agents are on. Make an agent token in API tokens.') : 'Agents are off. What they left waiting was withdrawn.');
+    return true;
   } catch (err) {
     Object.assign(draft, saved.value);
     saveError.value = hubWords(err, 'The setting wasn’t changed.');
+    return false;
   } finally {
     saving.value = false;
   }
 }
+
+useLeaveGuard({ when: () => status.value === 'ready' && changed.value, what: () => 'The Agents setting', save });
 
 onMounted(load);
 </script>

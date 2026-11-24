@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import IntegrationEditor from '../src/settings/IntegrationEditor.vue';
 import IntegrationsPane from '../src/settings/IntegrationsPane.vue';
@@ -11,6 +11,9 @@ import { resetIntegrations } from '../src/stores/integrations';
 import { onboarding } from '../src/onboarding/state';
 import { fakeFetch } from './fake-fetch';
 import { harness } from './harness';
+
+// A form left with edits keeps its leave guard until it unmounts: unmount after each test.
+enableAutoUnmount(afterEach);
 
 const PLEX_SCHEMA: JsonSchema = {
   type: 'object',

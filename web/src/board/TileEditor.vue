@@ -20,6 +20,7 @@ import { bindKind, candidateLabel, decodeBinding, encodeBinding, feedFor, servic
 import { byKind, label, outgoing } from '../model/graph';
 import type { WidgetOption } from '../model/widgets';
 import { optionValue, sizesValue, type OptionValue } from '../widgets/options';
+import { useLeaveGuard } from '../lib/leave';
 import { useLive } from '../stores/live';
 import { instanceName } from '../stores/integrations';
 import { hrefOk, type TileConfig } from '../stores/tiles';
@@ -117,6 +118,22 @@ const placeholder = computed(() => {
 
 const boundName = computed(() => instanceName(config?.bind?.instance));
 const hrefBad = computed(() => href.value.trim() !== '' && !hrefOk(href.value.trim()));
+
+/** Everything the form edits, to tell an edit from what it opened with. */
+const snapshot = () => JSON.stringify([name.value, href.value, description.value, target.value, binding.value, unmonitored.value, values.value, sizes.value]);
+const opened = snapshot();
+
+// Browser Back or closing the tab with the form changed asks first. Save
+// is the form's own: it hands the change to the board, which saves it.
+useLeaveGuard({
+  when: () => snapshot() !== opened,
+  what: () => name.value.trim() || config?.name || placeholder.value,
+  save: () => {
+    if (hrefBad.value) return Promise.resolve(false);
+    submit();
+    return Promise.resolve(true);
+  },
+});
 
 function submit(): void {
   if (hrefBad.value) return;
