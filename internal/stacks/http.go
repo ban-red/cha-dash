@@ -25,18 +25,19 @@ const maxBody = 768 << 10
 // session only attaches the identity.
 //
 //	GET    /api/stacks                         every node's stacks and adoptable projects
-//	GET    /api/stacks/secrets                 stack secrets: names and whether set
+//	GET    /api/stacks/secrets                 stack secrets: name, set, updated_at, used_by; referenced unset ones too
 //	PUT    /api/stacks/secrets                 {secrets: {name: value}} → 204, many at once
-//	PUT    /api/stacks/secrets/{name}          {value} → 204; DELETE … → 204
-//	GET    /api/stacks/{node}/{stack}          one stack: file, history, draft, secrets
+//	PUT    /api/stacks/secrets/{name}          {value} → 204
+//	DELETE /api/stacks/secrets/{name}          → 204; 409 secret_in_use with {stacks} while used, unless ?force=1
+//	GET    /api/stacks/{node}/{stack}          one stack: file, history, draft, secrets, untracked, refuses
 //	PUT    /api/stacks/{node}/{stack}          {content, revision} → {draft}; 409 when stale
 //	DELETE /api/stacks/{node}/{stack}/draft    discard the draft
-//	POST   /api/stacks/{node}/{stack}/validate {content} → messages, plan, diff
+//	POST   /api/stacks/{node}/{stack}/validate {content} → messages, secrets, plan, diff (an unset secret warns)
 //
 //	GET    /api/stacks/{node}/{stack}/sync         the sync, or null
 //	PUT    /api/stacks/{node}/{stack}/sync         follow git, or change how
 //	DELETE /api/stacks/{node}/{stack}/sync         unfollow
-//	POST   /api/stacks/{node}/{stack}/sync/check   test the remote: its tip and SSH host key
+//	POST   /api/stacks/{node}/{stack}/sync/check   test the remote: the branch's tip, the file at it, the SSH host key
 //	POST   /api/stacks/{node}/{stack}/sync/now     check now
 //	POST   /api/stacks/{node}/{stack}/sync/resume  resume a held or paused sync
 //	GET    /api/stacks/hooks                       deploy webhooks, never their secrets
@@ -181,6 +182,7 @@ func (s *Service) nodeView(ctx context.Context, n Node) NodeView {
 		v.Root = list.Root
 		for _, st := range list.Stacks {
 			_, has := drafts[st.Name]
+			st.SecretNames = nil // viewers read this list; secret names are admin's
 			v.Stacks = append(v.Stacks, StackView{Summary: st, Draft: has, AlsoManagedBy: s.alsoManagedBy(st.Name, st.UpFrom)})
 			delete(drafts, st.Name)
 		}
@@ -246,6 +248,14 @@ type StackDetail struct {
 	// Volumes are the project's named volumes now, by their Docker names:
 	// what down keeps and remove may delete.
 	Volumes []string `json:"volumes"`
+	// Untracked is what in a root stack's folder git doesn't hold, .env
+	// files aside ("data/", "notes.txt"): stack.remove deletes it for good,
+	// bind-mounted data included. Empty outside the root.
+	Untracked []string `json:"untracked"`
+	// Refuses maps a stack action this node's policy refuses
+	// ("stack.remove") to the sentence saying so. Omitted when the hub
+	// can't know (an older node, or none refused).
+	Refuses map[string]string `json:"refuses,omitempty"`
 }
 
 func (s *Service) detail(ctx context.Context, node, name string) (*StackDetail, error) {
@@ -282,6 +292,11 @@ func (s *Service) detail(ctx context.Context, node, name string) (*StackDetail, 
 	if d.Volumes == nil {
 		d.Volumes = []string{}
 	}
+	d.Untracked = st.Untracked
+	if d.Untracked == nil {
+		d.Untracked = []string{}
+	}
+	d.Refuses = s.refusals(ctx, node)
 	if d.Services == nil {
 		d.Services = []stackproto.Service{}
 	}
@@ -417,15 +432,32 @@ func (s *Service) handleValidate(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Content string `json:"content"`
+		// At checks an earlier commit's file instead of Content, so a
+		// rollback can show what it changes before it's asked for.
+		At string `json:"at"`
 	}
 	if !httpx.DecodeJSONLimit(w, r, &req, maxBody) {
 		return
+	}
+	if req.At != "" {
+		if req.Content != "" || !commitRE.MatchString(req.At) {
+			httpx.Say(w, http.StatusUnprocessableEntity, "invalid", msg.New("stacks.validate_at_bad"))
+			return
+		}
+		var old stackproto.Stack
+		if err := s.call(r.Context(), node, stackproto.VerbGet, stackproto.GetRequest{Stack: name, At: req.At}, &old, s.timeout, nil); err != nil {
+			s.fail(w, err)
+			return
+		}
+		req.Content = old.Content
 	}
 	if len(req.Content) > 256<<10 {
 		httpx.Say(w, http.StatusRequestEntityTooLarge, "too_large", msg.New("stacks.compose_too_large"))
 		return
 	}
-	v, err := s.validate(r.Context(), node, name, req.Content)
+	// An earlier commit's file comes from the node: it gets only secrets
+	// granted to this stack.
+	v, err := s.validate(r.Context(), node, name, req.Content, req.At != "")
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -433,9 +465,17 @@ func (s *Service) handleValidate(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, v)
 }
 
-// validate asks the node, checks the vault has every referenced secret,
-// and, when both pass, plans the deploy.
-func (s *Service) validate(ctx context.Context, node, name, content string) (*Validation, error) {
+// validate asks the node, says which referenced secrets the vault lacks
+// (warnings, not errors), and, when the file is valid, plans the deploy:
+// with placeholders for the unset secrets, so plan and diff are there
+// either way.
+//
+// fromNode is content the node supplied (an earlier commit, or the
+// committed file for a re-deploy) rather than the hub's own draft. A node
+// can write any reference into its history, so such content is sent only
+// the secrets granted to this stack (stack_secret_grants); the others are
+// planned with placeholders and marked not_granted.
+func (s *Service) validate(ctx context.Context, node, name, content string, fromNode bool) (*Validation, error) {
 	var res stackproto.ValidateResponse
 	if err := s.call(ctx, node, stackproto.VerbValidate, stackproto.ValidateRequest{Stack: name, Content: content}, &res, s.timeout, nil); err != nil {
 		return nil, err
@@ -458,11 +498,37 @@ func (s *Service) validate(ctx context.Context, node, name, content string) (*Va
 	if v.Secrets, err = s.secretStates(ctx, refs); err != nil {
 		return nil, err
 	}
+	// An unset secret isn't a fault in the file: it's a warning, and the
+	// plan uses a placeholder for it so the editor still shows what a deploy
+	// would do. Deploying refuses it (planDraft, resolveSecrets).
+	var set []string
+	unset := map[string]bool{}
 	for _, sec := range v.Secrets {
-		if !sec.Set {
-			v.OK = false
-			v.Messages = append(v.Messages, stackproto.Message{Severity: stackproto.SeverityError, Message: errSecretMissing{sec.Name}.Error()})
+		if sec.Set {
+			set = append(set, sec.Name)
+			continue
 		}
+		unset[sec.Name] = true
+		v.Messages = append(v.Messages, stackproto.Message{Severity: stackproto.SeverityWarning, Message: msg.New("stacks.secret_unset", "name", sec.Name).Text()})
+	}
+	if fromNode && len(set) > 0 {
+		granted, err := s.granted(ctx, node, name)
+		if err != nil {
+			return nil, err
+		}
+		set = slices.DeleteFunc(set, func(n string) bool {
+			if granted[n] {
+				return false
+			}
+			unset[n] = true
+			for i := range v.Secrets {
+				if v.Secrets[i].Name == n {
+					v.Secrets[i].NotGranted = true
+				}
+			}
+			v.Messages = append(v.Messages, stackproto.Message{Severity: stackproto.SeverityWarning, Message: msg.New("stacks.secret_not_granted", "name", n, "stack", name).Text()})
+			return true
+		})
 	}
 	if st.Protected {
 		v.Messages = append(v.Messages, stackproto.Message{Severity: stackproto.SeverityInfo, Message: st.ProtectedReason})
@@ -470,9 +536,22 @@ func (s *Service) validate(ctx context.Context, node, name, content string) (*Va
 	if !v.OK {
 		return v, nil
 	}
-	secrets, err := s.resolveSecrets(ctx, refs)
+	secrets, err := s.resolveSecrets(ctx, set)
+	if miss, ok := errors.AsType[errSecretMissing](err); ok {
+		// Deleted since secretStates read the vault: plan without it.
+		unset[miss.name] = true
+		for i := range v.Secrets {
+			if v.Secrets[i].Name == miss.name {
+				v.Secrets[i].Set = false
+			}
+		}
+		secrets, err = s.resolveSecrets(ctx, slices.DeleteFunc(set, func(n string) bool { return unset[n] }))
+	}
 	if err != nil {
 		return nil, err
+	}
+	for n := range unset {
+		secrets[n] = stackproto.SecretPlaceholder
 	}
 	var plan stackproto.Plan
 	err = s.call(ctx, node, stackproto.VerbPlan, stackproto.PlanRequest{Stack: name, Content: content, Secrets: secrets, Hold: s.held(ctx, node, name)}, &plan, s.timeout, nil)
@@ -490,24 +569,6 @@ func (s *Service) validate(ctx context.Context, node, name, content string) (*Va
 }
 
 // ── secrets ──────────────────────────────────────────────────────────────
-
-func (s *Service) handleSecrets(w http.ResponseWriter, r *http.Request) {
-	type item struct {
-		Name string `json:"name"`
-		Set  bool   `json:"set"`
-	}
-	have, err := s.secretNames(r.Context())
-	if err != nil {
-		s.log.Error("stacks: list secrets", "err", err)
-		httpx.Say(w, http.StatusInternalServerError, "internal", msg.New("hub.internal_error"))
-		return
-	}
-	out := []item{}
-	for _, n := range sortedKeys(have) {
-		out = append(out, item{Name: n, Set: true})
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"secrets": out})
-}
 
 func (s *Service) secretName(w http.ResponseWriter, r *http.Request) (string, bool) {
 	name := r.PathValue("name")
@@ -599,19 +660,5 @@ func (s *Service) handlePutSecrets(w http.ResponseWriter, r *http.Request) {
 		}
 		s.Audit.Change(r, "settings.stacks.secret.update", "secret:"+secretPrefix+name, map[string]string{"name": name}, authz.T1, nil)
 	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Service) handleDeleteSecret(w http.ResponseWriter, r *http.Request) {
-	name, ok := s.secretName(w, r)
-	if !ok {
-		return
-	}
-	if err := s.vault.Delete(r.Context(), secretPrefix+name); err != nil && !errors.Is(err, vault.ErrNotFound) {
-		s.log.Error("stacks: delete secret", "name", name, "err", err)
-		httpx.Say(w, http.StatusInternalServerError, "internal", msg.New("hub.internal_error"))
-		return
-	}
-	s.Audit.Change(r, "settings.stacks.secret.delete", "secret:"+secretPrefix+name, map[string]string{"name": name}, authz.T1, nil)
 	w.WriteHeader(http.StatusNoContent)
 }

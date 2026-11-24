@@ -64,6 +64,11 @@ type Options struct {
 	// Proxies find a webhook caller's address behind trusted reverse
 	// proxies, for its rate limit. The zero value uses the peer address.
 	Proxies httpx.Proxies
+	// Verbs says what a node told the hub it serves and whether its policy
+	// allows each (its record's verbs), for the actions its policy refuses.
+	// Nil reads them from Caller when it's the nodes hub; nil there too
+	// means the hub can't know, and nothing is refused ahead of time.
+	Verbs func(ctx context.Context, node string) []nodeproto.VerbInfo
 }
 
 // Service is the stacks API and actions.
@@ -77,6 +82,7 @@ type Service struct {
 	log     *slog.Logger
 	now     func() time.Time
 	timeout time.Duration
+	verbs   func(ctx context.Context, node string) []nodeproto.VerbInfo
 	// Audit records secret changes (names only, never values). Set by the
 	// server; nil records nothing.
 	Audit *authz.Recorder
@@ -99,7 +105,7 @@ func New(o Options) (*Service, error) {
 		return nil, errors.New("stacks: Store, Caller and Nodes are required")
 	}
 	s := &Service{st: o.Store, vault: o.Vault, caller: o.Caller, nodes: o.Nodes, graph: o.Graph, inbox: o.Inbox, log: o.Log, now: o.Now, timeout: o.CallTimeout,
-		proxies: o.Proxies}
+		proxies: o.Proxies, verbs: o.Verbs}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -238,6 +244,8 @@ func statusOf(err error) (int, string, string) {
 	switch e.Code {
 	case stackproto.CodeNotFound:
 		return http.StatusNotFound, "not_found", e.Message
+	case stackproto.CodeNoBranch, stackproto.CodeNoFile:
+		return http.StatusNotFound, e.Code, e.Message
 	case stackproto.CodeInvalid:
 		return http.StatusUnprocessableEntity, "invalid", e.Message
 	case stackproto.CodeForbidden:
@@ -255,6 +263,8 @@ func statusOf(err error) (int, string, string) {
 const (
 	SourceWeb = "web"
 	SourceGit = "git:"
+	// GitAuthor is who a draft from git is saved by, as the editor shows it.
+	GitAuthor = "Follow git"
 )
 
 // Draft is a saved, undeployed compose file.
@@ -371,6 +381,10 @@ var secretNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 type SecretState struct {
 	Name string `json:"name"`
 	Set  bool   `json:"set"`
+	// NotGranted is a secret named by a file that came from the node (an
+	// earlier commit, or the committed file), which no deploy sent to this
+	// stack. Its value isn't sent: the plan uses a placeholder.
+	NotGranted bool `json:"not_granted,omitempty"`
 }
 
 func (s *Service) secretNames(ctx context.Context) (map[string]bool, error) {
@@ -459,24 +473,30 @@ func (e errSecretNotGranted) Error() string {
 	return fmt.Sprintf("The version to restore references the secret %q, which Cha Dash never deployed to %s, so it isn't sent. Deploy that version from a draft instead.", e.name, e.stack)
 }
 
-// grantedOnly keeps the rollback from sending any secret the stack wasn't
-// granted: the node says which names the old version references, and a
-// node can't be trusted to ask only for its own.
-func (s *Service) grantedOnly(ctx context.Context, node, stack string, names []string) error {
-	granted := map[string]bool{}
+// granted is the set of secret names deploys sent to a stack on a node.
+func (s *Service) granted(ctx context.Context, node, stack string) (map[string]bool, error) {
+	out := map[string]bool{}
 	rows, err := s.st.Reader().QueryContext(ctx, `SELECT name FROM stack_secret_grants WHERE node = ? AND stack = ?`, node, stack)
 	if err != nil {
-		return fmt.Errorf("stacks: read secret grants: %w", err)
+		return nil, fmt.Errorf("stacks: read secret grants: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var n string
 		if err := rows.Scan(&n); err != nil {
-			return err
+			return nil, err
 		}
-		granted[n] = true
+		out[n] = true
 	}
-	if err := rows.Err(); err != nil {
+	return out, rows.Err()
+}
+
+// grantedOnly keeps the rollback from sending any secret the stack wasn't
+// granted: the node says which names the old version references, and a
+// node can't be trusted to ask only for its own.
+func (s *Service) grantedOnly(ctx context.Context, node, stack string, names []string) error {
+	granted, err := s.granted(ctx, node, stack)
+	if err != nil {
 		return err
 	}
 	for _, n := range sortedUnique(names) {

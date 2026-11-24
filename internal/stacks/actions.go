@@ -39,7 +39,7 @@ const deployTimeout = 30 * time.Minute
 //	stack.deploy    T2  the saved draft, through the node's seven steps; undo is a rollback
 //	stack.redeploy  T2  forced: the draft, else the committed file, with every image pulled and every container recreated; undo is a rollback
 //	stack.rollback  T2  {"commit"}: an earlier version as a new commit, pinned; undo rolls forward
-//	stack.adopt     T1  adopt a running project in place (or accept edits made outside); undo un-adopts
+//	stack.adopt     T1  adopt a running project in place (or accept edits made outside); undo stops managing it
 //	stack.unadopt   T1  stop managing a stack; nothing on disk or in Docker changes; undo adopts
 //
 // and stop, start, restart, down and remove (lifecycle.go), and update
@@ -47,9 +47,10 @@ const deployTimeout = 30 * time.Minute
 //
 // Targets are stack:<node>/<name>. Each Resolve reads the stack from its
 // node, so a plan shows the real services and an approval re-checks that
-// nothing changed in between.
+// nothing changed in between. An action the node's policy refuses is
+// refused when planned (withPolicy), before any confirm.
 func (s *Service) Actions() []action.Def {
-	return append([]action.Def{
+	return s.withPolicy(append([]action.Def{
 		{
 			ID: ActionDeploy, Title: "Deploy", Targets: []string{"stack"}, Tier: action.T2, Async: true, Timeout: deployTimeout,
 			Resolve:       s.resolveFor(ActionDeploy),
@@ -122,12 +123,12 @@ func (s *Service) Actions() []action.Def {
 				if refOf(r).Managed {
 					return nil // accepting edits isn't undone by forgetting the stack
 				}
-				return &action.Undo{Action: ActionUnadopt, Params: json.RawMessage(`{}`), Label: "Un-adopt " + r.Target.Name}
+				return &action.Undo{Action: ActionUnadopt, Params: json.RawMessage(`{}`), Label: "Stop managing " + r.Target.Name}
 			},
 			Execute: s.executeAdopt,
 		},
 		{
-			ID: ActionUnadopt, Title: "Un-adopt", Targets: []string{"stack"}, Tier: action.T1,
+			ID: ActionUnadopt, Title: "Stop managing", Targets: []string{"stack"}, Tier: action.T1,
 			Resolve:       s.resolveFor(ActionUnadopt),
 			Preconditions: s.unadoptPreconditions,
 			Steps: func(r action.Request) []action.Step {
@@ -139,7 +140,7 @@ func (s *Service) Actions() []action.Def {
 			},
 			Execute: s.executeUnadopt,
 		},
-	}, append(s.lifecycleActions(), s.updateAction())...)
+	}, append(s.lifecycleActions(), s.updateAction())...))
 }
 
 // ── the resolved target ──────────────────────────────────────────────────
@@ -167,6 +168,8 @@ type targetRef struct {
 	Volumes    []string `json:"volumes,omitempty"`
 	Location   string   `json:"location,omitempty"`
 	Path       string   `json:"path,omitempty"`
+	// Untracked is what remove deletes for good (stackproto.Stack).
+	Untracked []string `json:"untracked,omitempty"`
 	// Removed is a rollback's target that stack.remove took out of the
 	// root: the node restores it from the commit.
 	Removed bool `json:"removed,omitempty"`
@@ -225,7 +228,7 @@ func (s *Service) resolveFor(id string) func(ctx context.Context, target string)
 				ref.Soak = soak
 			}
 			if isLifecycle(id) {
-				ref.Status, ref.Location, ref.Path, ref.Volumes = st.Status, st.Location, st.Path, st.Volumes
+				ref.Status, ref.Location, ref.Path, ref.Volumes, ref.Untracked = st.Status, st.Location, st.Path, st.Volumes, st.Untracked
 				for _, c := range st.Containers {
 					ref.Containers = append(ref.Containers, c.Name)
 				}
@@ -234,6 +237,10 @@ func (s *Service) resolveFor(id string) func(ctx context.Context, target string)
 		state := []string{ref.Head, fmt.Sprint(ref.Managed), fmt.Sprint(ref.Drift)}
 		if isLifecycle(id) {
 			state = append(state, ref.Status, strings.Join(ref.Containers, ","), strings.Join(ref.Volumes, ","))
+		}
+		if id == ActionRemove {
+			// What it deletes for good is in the confirm: a change asks again.
+			state = append(state, strings.Join(ref.Untracked, ","))
 		}
 		if id == ActionUpdate && ref.Exists && ref.Managed && ref.Protected == "" && !ref.Drift {
 			var check stackproto.UpdateCheck
@@ -257,7 +264,7 @@ func (s *Service) resolveFor(id string) func(ctx context.Context, target string)
 			if draft != nil {
 				ref.DraftRevision, ref.DraftSHA = draft.Revision, draft.sha()
 				if ref.Problem == "" && ref.Protected == "" && !ref.Drift {
-					ref.Plan, ref.Problem = s.planDraft(ctx, node, name, draft.Content)
+					ref.Plan, ref.Problem = s.planDraft(ctx, node, name, draft.Content, false)
 				}
 				if m := metaSoak(draft.Content); m != "" {
 					ref.Soak = m
@@ -271,12 +278,12 @@ func (s *Service) resolveFor(id string) func(ctx context.Context, target string)
 			if err != nil {
 				return action.Target{}, err
 			}
-			content := st.Content
+			content, fromNode := st.Content, true
 			if draft != nil {
-				ref.DraftRevision, ref.DraftSHA, content = draft.Revision, draft.sha(), draft.Content
+				ref.DraftRevision, ref.DraftSHA, content, fromNode = draft.Revision, draft.sha(), draft.Content, false
 			}
 			if ref.Managed && ref.Protected == "" && !ref.Drift {
-				ref.Plan, ref.Problem = s.planDraft(ctx, node, name, content)
+				ref.Plan, ref.Problem = s.planDraft(ctx, node, name, content, fromNode)
 				ref.Held = s.held(ctx, node, name)
 			}
 			if m := metaSoak(content); m != "" {
@@ -290,9 +297,10 @@ func (s *Service) resolveFor(id string) func(ctx context.Context, target string)
 	}
 }
 
-// planDraft validates and plans a draft; problem is why it can't deploy.
-func (s *Service) planDraft(ctx context.Context, node, name, content string) (*stackproto.Plan, string) {
-	v, err := s.validate(ctx, node, name, content)
+// planDraft validates and plans a draft, or with fromNode the node's
+// committed file (see validate); problem is why it can't deploy.
+func (s *Service) planDraft(ctx context.Context, node, name, content string, fromNode bool) (*stackproto.Plan, string) {
+	v, err := s.validate(ctx, node, name, content, fromNode)
 	if err != nil {
 		return nil, firstSentence(err)
 	}
@@ -303,6 +311,16 @@ func (s *Service) planDraft(ctx context.Context, node, name, content string) (*s
 			}
 		}
 		return nil, "The draft isn't valid yet."
+	}
+	// The plan used placeholders for unset secrets: fine for the editor,
+	// never for a deploy.
+	for _, sec := range v.Secrets {
+		if sec.NotGranted {
+			return nil, errSecretNotGranted{name: sec.Name, stack: name}.Error()
+		}
+		if !sec.Set {
+			return nil, errSecretMissing{sec.Name}.Error()
+		}
 	}
 	return v.Plan, ""
 }

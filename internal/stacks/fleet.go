@@ -20,7 +20,7 @@ import (
 // Fleet stacks (v0.3, wave 14): bringing a running project into a node's
 // stacks root, and Cha Dash updating itself on the hub's host.
 //
-//	stack.move      T1  {"from_path"}: the project's file (and .env) into <root>/<name>; undo un-adopts
+//	stack.move      T1  {"from_path"}: the project's file (and .env) into <root>/<name>; undo stops managing it (none for a stack adopted in place)
 //	chadash.update  T3  {"image"}: the hub's container on node:<id> recreated with that tag, pinned; resumes
 //
 // chadash.update outlives the hub: recreating the hub's container stops
@@ -54,7 +54,7 @@ var resumePoll = 3 * time.Second
 // FleetActions are stack.move and chadash.update, for the engine
 // (Registry.Register with ActionSource).
 func (s *Service) FleetActions() []action.Def {
-	return []action.Def{
+	return s.withPolicy([]action.Def{
 		{
 			ID: ActionMove, Title: "Move", Targets: []string{"stack"}, Tier: action.T1,
 			Params:        moveSchema{},
@@ -66,11 +66,17 @@ func (s *Service) FleetActions() []action.Def {
 					{Label: "Copy " + fromPathOf(r) + " and the .env beside it to the stacks root, making relative paths absolute"},
 					{Label: "Commit it as " + r.Target.Name + "'s first version in the root; the old file stays where it is"},
 					{Label: "Nothing restarts: the next deploy recreates what the review showed"},
+					{Label: moveUndoStep(r)},
 				}
 			},
 			BlastRadius: func(context.Context, action.Request) []action.Impact { return []action.Impact{} },
 			Undo: func(r action.Request) *action.Undo {
-				return &action.Undo{Action: ActionUnadopt, Params: json.RawMessage(`{}`), Label: "Un-adopt " + r.Target.Name + " (both copies stay)"}
+				if movedInPlace(r) {
+					// Un-adopting would leave it less managed than before the
+					// move, which isn't an undo: there's none.
+					return nil
+				}
+				return &action.Undo{Action: ActionUnadopt, Params: json.RawMessage(`{}`), Label: "Stop managing " + r.Target.Name + " (both copies of the file stay)"}
 			},
 			Execute: s.executeMove,
 		},
@@ -94,7 +100,7 @@ func (s *Service) FleetActions() []action.Def {
 			Resumes:     true,
 			Resume:      s.resumeSelfUpdate,
 		},
-	}
+	})
 }
 
 // ── stack.move ───────────────────────────────────────────────────────────
@@ -133,6 +139,21 @@ func (s *Service) resolveMove(ctx context.Context, target string) (action.Target
 	raw, _ := json.Marshal(ref)
 	sum := sha256.Sum256([]byte(strings.Join([]string{head, fmt.Sprint(st.Managed), st.Location, st.Path}, "\x00")))
 	return action.Target{ID: target, Kind: "stack", Name: name, State: hex.EncodeToString(sum[:8]), Ref: string(raw)}, nil
+}
+
+// movedInPlace is a move of a stack Cha Dash already manages where it is.
+func movedInPlace(r action.Request) bool {
+	ref := moveRefOf(r)
+	return ref.Managed && ref.Location == stackproto.LocationExternal
+}
+
+// moveUndoStep says what Undo does after a move, since it doesn't move the
+// stack back.
+func moveUndoStep(r action.Request) string {
+	if movedInPlace(r) {
+		return "There's no Undo: " + r.Target.Name + " stays managed in the root, and its old file stays where it is"
+	}
+	return "Undo doesn't move it back: Cha Dash stops managing " + r.Target.Name + ", and both copies of the file stay"
 }
 
 func moveRefOf(r action.Request) moveRef {

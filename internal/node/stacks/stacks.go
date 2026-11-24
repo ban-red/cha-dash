@@ -614,6 +614,9 @@ func (m *Module) summary(ctx context.Context, s stackRef, files []string) (stack
 		}
 	}
 	sum.Protected = m.protectedReason(s.name, []string{committed}, cs) != ""
+	if tracked {
+		sum.SecretNames = secretRefs(committed)
+	}
 	if s.managed {
 		sum.UpFrom = m.upFrom(s, files, cs)
 	}
@@ -808,6 +811,10 @@ func (m *Module) get(ctx context.Context, req stackproto.GetRequest, _ emitter) 
 		}
 		if s.location == stackproto.LocationRoot {
 			out.MovedFrom = movedFrom(out.History, messages)
+			// What stack.remove would delete for good, for its plan.
+			if tracked, err := m.repo.tracked(); err == nil {
+				out.Untracked = untracked(s.name, s.dir, tracked)
+			}
 		}
 	} else {
 		b, err := os.ReadFile(s.path())

@@ -388,6 +388,13 @@ func (s *Service) handlePutSync(w http.ResponseWriter, r *http.Request) {
 		params["takeover"] = true
 		action = "settings.stacks.sync.update"
 	}
+	if cur == nil {
+		// Its first check replaces a draft saved in the editor with the
+		// file from git (the Follow form says so): keep a record of it.
+		if d, err := s.draft(ctx, node, stack); err == nil && d != nil && !strings.HasPrefix(d.Source, SourceGit) {
+			params["replaces_draft"], params["replaces_draft_by"] = d.Revision, d.UpdatedBy
+		}
+	}
 	s.Audit.Change(r, action, target, params, tier, nil)
 	s.syncer.forget(y.ID)
 	if y.State == StateActive {
@@ -504,6 +511,12 @@ func (s *Service) handleDeleteSync(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleCheckSync is POST …/sync/check: {url, branch, path?, auth?} →
+// {sha, branch, path?, host_key}, the branch the node found on the remote
+// and its tip, so the page can say "Found main at abc1234". With path, the
+// file must exist at that tip too. A missing branch answers 404 no_branch,
+// a missing file 404 no_file, each with a plain sentence. Omitted fields
+// come from the stack's sync, if it has one.
 func (s *Service) handleCheckSync(w http.ResponseWriter, r *http.Request) {
 	node, stack, ok := pathStack(w, r)
 	if !ok {
@@ -512,6 +525,7 @@ func (s *Service) handleCheckSync(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		URL    string       `json:"url"`
 		Branch string       `json:"branch"`
+		Path   string       `json:"path"`
 		Auth   *syncAuthReq `json:"auth"`
 	}
 	if !httpx.DecodeJSONLimit(w, r, &req, 128<<10) {
@@ -525,8 +539,14 @@ func (s *Service) handleCheckSync(w http.ResponseWriter, r *http.Request) {
 	}
 	ra := stackproto.RemoteAuth{Kind: stackproto.AuthNone}
 	if cur != nil {
-		req.URL, req.Branch = cmp.Or(req.URL, cur.URL), cmp.Or(req.Branch, cur.Branch)
+		req.URL, req.Branch, req.Path = cmp.Or(req.URL, cur.URL), cmp.Or(req.Branch, cur.Branch), cmp.Or(req.Path, cur.Path)
 		ra.Kind = cur.AuthKind
+	}
+	if req.Path != "" {
+		if err := checkPath(req.Path); err != nil {
+			httpx.Error(w, http.StatusUnprocessableEntity, "invalid", err.Error())
+			return
+		}
 	}
 	if req.Auth != nil {
 		ra = stackproto.RemoteAuth{Kind: cmp.Or(req.Auth.Kind, stackproto.AuthNone), Username: req.Auth.Username, Secret: req.Auth.Secret}
@@ -562,13 +582,37 @@ func (s *Service) handleCheckSync(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var res stackproto.RemoteCheckResponse
-	if err := s.call(ctx, node, stackproto.VerbRemoteCheck, stackproto.RemoteCheckRequest{URL: rawURL, Branch: req.Branch, Auth: ra}, &res, fetchTimeout, nil); err != nil {
+	err = s.call(ctx, node, stackproto.VerbRemoteCheck, stackproto.RemoteCheckRequest{URL: rawURL, Branch: req.Branch, Auth: ra}, &res, fetchTimeout, nil)
+	if e := stackproto.ErrorFrom(err); e != nil && e.Code == stackproto.CodeNoBranch {
+		// The remote answered and has no such branch. Any other not_found
+		// (no repository there, credentials that can't see it, an empty
+		// one, an older node without the verb) keeps the node's sentence.
+		httpx.Say(w, http.StatusNotFound, "no_branch", msg.New("stacks.no_branch", "url", rawURL, "branch", req.Branch))
+		return
+	}
+	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	out := map[string]any{"sha": res.SHA, "host_key": nil}
+	out := map[string]any{"sha": res.SHA, "branch": req.Branch, "host_key": nil}
 	if res.HostKey != "" {
 		out["host_key"] = res.HostKey
+	}
+	if req.Path != "" {
+		// Read the file at that tip, so a wrong path fails the test, not the
+		// first sync. Pinned to the key the check just saw.
+		var f stackproto.FetchResponse
+		err := s.call(ctx, node, stackproto.VerbFetch, stackproto.FetchRequest{URL: rawURL, Branch: req.Branch, Path: req.Path, Auth: ra, HostKey: res.HostKey}, &f, fetchTimeout, nil)
+		f.Content = "" // a compose file can hold credentials; the test needs none of it
+		if e := stackproto.ErrorFrom(err); e != nil && e.Code == stackproto.CodeNoFile {
+			httpx.Say(w, http.StatusNotFound, "no_file", msg.New("stacks.no_file", "branch", req.Branch, "path", req.Path, "sha", short(res.SHA)))
+			return
+		}
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		out["sha"], out["path"] = cmp.Or(f.SHA, res.SHA), req.Path
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

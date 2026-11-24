@@ -875,8 +875,11 @@ func (y *Syncer) process(ctx context.Context, s *Sync, owner auth.UserInfo, got 
 		y.s.clearSyncItem(s, itemWaiting, itemBlocked, itemRejected)
 		return
 	}
-	// The tip becomes the draft. Edits from the web are refused for a
-	// synced stack, so whatever draft there was came from git too.
+	// The tip becomes the draft. Edits from the web are refused while a
+	// stack follows git, so a draft from the web can only be one saved
+	// before following started. The Follow form warns that following
+	// replaces it, and starting to follow records its revision and author
+	// in the audit log (settings.stacks.sync.create, replaces_draft).
 	cur, err := y.s.draft(ctx, s.Node, s.Stack)
 	if err != nil {
 		y.s.log.Error("stacks: read draft", "sync", s.ID, "err", err)
@@ -886,7 +889,7 @@ func (y *Syncer) process(ctx context.Context, s *Sync, owner auth.UserInfo, got 
 	if cur != nil {
 		from = cur.Revision
 	}
-	if _, err := y.s.saveDraft(ctx, s.Node, s.Stack, got.Content, "git sync", SourceGit+sha, from); err != nil {
+	if _, err := y.s.saveDraft(ctx, s.Node, s.Stack, got.Content, GitAuthor, SourceGit+sha, from); err != nil {
 		y.s.log.Error("stacks: save a sync's draft", "sync", s.ID, "err", err)
 		return
 	}
@@ -908,7 +911,7 @@ func (y *Syncer) process(ctx context.Context, s *Sync, owner auth.UserInfo, got 
 		why = append(why, "it references stack secrets outside the sync's allowlist: "+strings.Join(outside, ", ")+".")
 	}
 	if !ask {
-		switch p, _ := y.s.planDraft(ctx, s.Node, s.Stack, got.Content); {
+		switch p, _ := y.s.planDraft(ctx, s.Node, s.Stack, got.Content, false); {
 		case p != nil && len(p.RootEquivalent) > 0:
 			why = append(why, sentence("it amounts to root on "+y.s.nodeName(ctx, s.Node)+": "+strings.Join(p.RootEquivalent, "; ")))
 		case p == nil:

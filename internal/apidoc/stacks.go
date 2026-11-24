@@ -94,10 +94,11 @@ type (
 		Hooks []stacks.HookView `json:"hooks"`
 	}
 	newHook struct {
-		URL          string `json:"url"`
-		Branch       string `json:"branch"`
-		Sender       string `json:"sender"`
-		DeployOnPush bool   `json:"deploy_on_push"`
+		URL          string            `json:"url"`
+		Branch       string            `json:"branch"`
+		Sender       string            `json:"sender"`
+		DeployOnPush bool              `json:"deploy_on_push"`
+		Only         []stacks.StackRef `json:"only,omitempty"`
 	}
 	hookCreated struct {
 		Hook        stacks.HookView   `json:"hook"`

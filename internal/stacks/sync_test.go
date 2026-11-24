@@ -59,7 +59,7 @@ func (f *fakeRemote) answer(node, verb string, raw json.RawMessage) (json.RawMes
 		}
 		sha, ok := f.tips[req.URL+" "+req.Branch]
 		if !ok {
-			return nil, true, stackproto.Errorf(stackproto.CodeNotFound, "There's no branch %s.", req.Branch)
+			return nil, true, stackproto.Errorf(stackproto.CodeNoBranch, "There's no branch %s.", req.Branch)
 		}
 		out, _ := json.Marshal(stackproto.RemoteCheckResponse{SHA: sha, HostKey: f.hostKey})
 		return out, true, nil
@@ -70,7 +70,7 @@ func (f *fakeRemote) answer(node, verb string, raw json.RawMessage) (json.RawMes
 		sha := f.tips[req.URL+" "+req.Branch]
 		content, ok := f.files[sha+" "+req.Path]
 		if !ok {
-			return nil, true, stackproto.Errorf(stackproto.CodeNotFound, "There's no %s at %s.", req.Path, sha)
+			return nil, true, stackproto.Errorf(stackproto.CodeNoFile, "There's no %s at %s.", req.Path, sha)
 		}
 		out, _ := json.Marshal(stackproto.FetchResponse{SHA: sha, Content: content, Subject: "Update " + req.Path, Author: "Dev"})
 		return out, true, nil
@@ -329,7 +329,7 @@ func TestSyncAsks(t *testing.T) {
 		t.Fatalf("note %q %v", note, err)
 	}
 	d, _ := e.svc.draft(ctx, "local", "media")
-	if d == nil || d.Source != "git:"+sha1 || d.UpdatedBy != "git sync" {
+	if d == nil || d.Source != "git:"+sha1 || d.UpdatedBy != GitAuthor {
 		t.Fatalf("draft %+v", d)
 	}
 	if s := e.sync(y.ID); s.LastSeen != sha1 || s.LastDeployed != "" {

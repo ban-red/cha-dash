@@ -261,8 +261,10 @@ func TestScenarioBadDeployRollsBackOnItsOwn(t *testing.T) {
 	// 1. A new stack: a draft, validated, with its secret set.
 	w := h.do("POST", "/api/stacks/local/media/validate", map[string]string{"content": good})
 	v := decode[Validation](t, w)
-	if v.OK || !slices.ContainsFunc(v.Messages, func(m stackproto.Message) bool { return strings.Contains(m.Message, `"db_password" isn't set`) }) {
-		t.Fatalf("an unset secret must block: %+v", v)
+	if !v.OK || v.Plan == nil || !slices.ContainsFunc(v.Messages, func(m stackproto.Message) bool {
+		return m.Severity == stackproto.SeverityWarning && strings.Contains(m.Message, "db_password isn't set yet")
+	}) {
+		t.Fatalf("an unset secret warns, and the file still plans: %+v", v)
 	}
 	if w := h.do("PUT", "/api/stacks/secrets/db_password", map[string]string{"value": secretValue}); w.Code != 204 {
 		t.Fatalf("set secret: %d %s", w.Code, w.Body)

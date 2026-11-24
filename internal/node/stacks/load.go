@@ -43,8 +43,9 @@ var secretNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 const secretOpen = "${secret:"
 
 // placeholder stands in for secrets when validating, so the loader sees a
-// plausible value without the node ever holding the real one.
-const placeholder = "chadash-secret-placeholder"
+// plausible value without the node ever holding the real one. The hub
+// plans with it too, for a secret it doesn't have yet.
+const placeholder = stackproto.SecretPlaceholder
 
 // substituteSecrets replaces each reference in s with lookup(name); a
 // lookup that fails is an error naming the reference. It returns the names

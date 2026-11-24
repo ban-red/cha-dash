@@ -30,6 +30,55 @@ func (m *Module) removedPath(stack, head string) string {
 	return filepath.Join(m.root, filepath.FromSlash(removedDir), stack, head)
 }
 
+// untracked lists what remove would delete for good from a root stack's
+// folder: each top-level entry git doesn't hold under stack/, env files
+// aside (keepEnv keeps those). A directory is listed, as "name/", when any
+// file under it isn't tracked; the walk stops at the first one, so a big
+// data directory costs little. One the walk can't read is listed too:
+// what can't be checked can't be promised back.
+func untracked(stack, dir string, tracked map[string]bool) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		rel := stack + "/" + name
+		switch {
+		case e.Type().IsRegular() && envFile(name):
+		case e.IsDir():
+			if dirUntracked(filepath.Join(dir, name), rel, tracked) {
+				out = append(out, name+"/")
+			}
+		case !tracked[rel]:
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// dirUntracked reports whether anything under path (rel in the repo) isn't
+// tracked. Empty directories hold nothing to lose.
+func dirUntracked(path, rel string, tracked map[string]bool) bool {
+	found := false
+	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		r, _ := filepath.Rel(path, p)
+		if !tracked[rel+"/"+filepath.ToSlash(r)] {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found || err != nil
+}
+
 // keepEnv moves the env files at the top of dir aside, for head. It
 // returns their names; none is no error.
 func (m *Module) keepEnv(stack, dir, head string) ([]string, error) {

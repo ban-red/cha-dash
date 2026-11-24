@@ -149,7 +149,7 @@ func (m *Module) remoteCheck(ctx context.Context, req stackproto.RemoteCheckRequ
 			return out, nil
 		}
 	}
-	return stackproto.RemoteCheckResponse{}, stackproto.Errorf(stackproto.CodeNotFound, "The remote has no branch %s.", req.Branch)
+	return stackproto.RemoteCheckResponse{}, stackproto.Errorf(stackproto.CodeNoBranch, "The remote has no branch %s.", req.Branch)
 }
 
 func (m *Module) fetch(ctx context.Context, req stackproto.FetchRequest, _ emitter) (stackproto.FetchResponse, error) {
@@ -227,7 +227,7 @@ func (g *remotes) fetchInto(ctx context.Context, r *git.Repository, u remoteURL,
 func (g *remotes) readTip(r *git.Repository, branch, p string) (stackproto.FetchResponse, error) {
 	ref, err := r.Reference(plumbing.NewBranchReferenceName(branch), true)
 	if err != nil {
-		return stackproto.FetchResponse{}, stackproto.Errorf(stackproto.CodeNotFound, "The remote has no branch %s.", branch)
+		return stackproto.FetchResponse{}, stackproto.Errorf(stackproto.CodeNoBranch, "The remote has no branch %s.", branch)
 	}
 	c, err := r.CommitObject(ref.Hash())
 	if err != nil {
@@ -241,7 +241,7 @@ func (g *remotes) readTip(r *git.Repository, branch, p string) (stackproto.Fetch
 	f, err := tree.File(p)
 	if err != nil {
 		if errors.Is(err, object.ErrFileNotFound) || errors.Is(err, object.ErrDirectoryNotFound) || errors.Is(err, plumbing.ErrObjectNotFound) {
-			return stackproto.FetchResponse{}, stackproto.Errorf(stackproto.CodeNotFound, "There's no %s on %s at %s.", p, branch, short)
+			return stackproto.FetchResponse{}, stackproto.Errorf(stackproto.CodeNoFile, "There's no %s on %s at %s.", p, branch, short)
 		}
 		return stackproto.FetchResponse{}, stackproto.Errorf(stackproto.CodeInternal, "%s couldn't be read at %s.", p, short)
 	}

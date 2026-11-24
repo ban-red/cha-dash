@@ -51,6 +51,12 @@ const (
 	VerbUpdate      = "stack.update"
 )
 
+// SecretPlaceholder stands in for a secret's value where the real one
+// isn't needed or isn't set: the node validates with it, and the hub plans
+// with it for a secret the vault doesn't have yet, so the editor still
+// shows what a deploy would do. Nothing deploys with it.
+const SecretPlaceholder = "chadash-secret-placeholder"
+
 // Local policy permissions (policy.yaml's stacks.allow: read, deploy,
 // adopt, sync, selfupdate, remove). stack.move needs PermAdopt; stack.stop,
 // stack.start, stack.restart and stack.down need PermDeploy.
@@ -119,7 +125,12 @@ const (
 	// at all (never up, or down): there's nothing to start. The hub deploys
 	// the current commit instead.
 	CodeNotDeployed = "not_deployed"
-	CodeInternal    = "internal"
+	// CodeNoBranch and CodeNoFile are a git remote that answered but has no
+	// such branch, or no such file at the branch's tip. A remote that can't
+	// be reached or seen, or is empty, is CodeNotFound with its own sentence.
+	CodeNoBranch = "no_branch"
+	CodeNoFile   = "no_file"
+	CodeInternal = "internal"
 )
 
 // Error is a verb's failure: a stable code and a sentence the web can show
@@ -140,7 +151,7 @@ func Errorf(code, format string, args ...any) *Error {
 var knownCodes = map[string]bool{
 	CodeNotFound: true, CodeInvalid: true, CodeProtected: true, CodeDrift: true, CodeConflict: true,
 	CodeBusy: true, CodeNotManaged: true, CodeExists: true, CodeUnadoptable: true, CodeForbidden: true,
-	CodeInternal: true, CodeNotDeployed: true,
+	CodeInternal: true, CodeNotDeployed: true, CodeNoBranch: true, CodeNoFile: true,
 }
 
 // ErrorFrom recovers an *Error from what a Caller returned: the error
@@ -207,6 +218,11 @@ type Summary struct {
 	// from, when that isn't this stack's own: another tool deployed it
 	// last, on this host (two writers). Empty when Cha Dash did.
 	UpFrom string `json:"up_from,omitempty"`
+	// SecretNames are the ${secret:…} names the committed file references,
+	// for the hub's list of which stacks use a secret. The hub never sends
+	// a secret on the strength of this list, and doesn't show it to
+	// viewers.
+	SecretNames []string `json:"secret_names,omitempty"`
 }
 
 // Commit is one commit in a stack's history.
@@ -274,6 +290,13 @@ type Stack struct {
 	// aren't listed. stack.down keeps them all; stack.remove keeps them
 	// unless asked.
 	Volumes []string `json:"volumes"`
+	// Untracked is what in a managed root stack's folder git doesn't hold,
+	// .env files aside (stack.remove keeps those for 30 days): the
+	// folder's top-level entries, relative to it, a directory ending in /
+	// ("data/"). stack.remove deletes them for good, data a bind mount
+	// keeps there included, and no restore brings them back. Empty for a
+	// stack outside the root.
+	Untracked []string `json:"untracked,omitempty"`
 }
 
 // EnvInfo describes the .env next to the file: whether there is one and its

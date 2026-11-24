@@ -525,6 +525,9 @@ func (s *Service) handleCreateHook(w http.ResponseWriter, r *http.Request) {
 		Branch       string `json:"branch"`
 		Sender       string `json:"sender"`
 		DeployOnPush bool   `json:"deploy_on_push"`
+		// Only, when sent, limits deploy_on_push to these of the caller's
+		// stacks: the form lists each with a checkbox. Absent switches all.
+		Only *[]StackRef `json:"only"`
 	}
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
@@ -546,6 +549,13 @@ func (s *Service) handleCreateHook(w http.ResponseWriter, r *http.Request) {
 	}
 	url := normalizeURL(raw)
 	params := map[string]any{"host": remoteHost(raw), "branch": req.Branch, "sender": req.Sender, "deploy_on_push": req.DeployOnPush}
+	if req.DeployOnPush && req.Only != nil {
+		only := make([]string, len(*req.Only))
+		for i, o := range *req.Only {
+			only[i] = o.Stack + " on " + o.Node
+		}
+		params["only"] = only
+	}
 	if req.DeployOnPush && !s.stepUp(w, r, "settings.stacks.hook.create", "hook:new", params) {
 		return
 	}
@@ -594,6 +604,9 @@ func (s *Service) handleCreateHook(w http.ResponseWriter, r *http.Request) {
 				notSwitched = append(notSwitched, HookSync{Node: y.Node, Stack: y.Stack, Mode: y.Mode, State: y.State})
 				continue
 			}
+			if req.Only != nil && !slices.Contains(*req.Only, StackRef{Node: y.Node, Stack: y.Stack}) {
+				continue // the caller left it out
+			}
 			y.Mode = ModeDeploy
 			if err := s.updateSync(r.Context(), y); err != nil {
 				s.internal(w, "stacks: switch a sync to deploy on push", err)
@@ -612,6 +625,12 @@ func (s *Service) handleCreateHook(w http.ResponseWriter, r *http.Request) {
 	all, _ := s.syncs(r.Context())
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"hook": s.hookView(r.Context(), h, all), "secret": secret, "switched": switched,
 		"not_switched": notSwitched})
+}
+
+// StackRef names one stack on one node.
+type StackRef struct {
+	Node  string `json:"node"`
+	Stack string `json:"stack"`
 }
 
 func (s *Service) pathHook(w http.ResponseWriter, r *http.Request) (*Hook, bool) {

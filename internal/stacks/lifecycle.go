@@ -1,6 +1,7 @@
 package stacks
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,7 +43,7 @@ func isLifecycle(id string) bool {
 //	stack.start    T1  compose start, or a deploy of the last commit when it has no containers; undo stops it
 //	stack.restart  T1  compose restart, then the health gate, reporting only
 //	stack.down     T2  compose down: containers and networks go, volumes stay; undo starts it (a deploy)
-//	stack.remove   T3  down, then the folder leaves the root as a commit; {"volumes", "confirm_volumes"}; undo restores the last commit
+//	stack.remove   T3  down, then the folder and everything in it is deleted as a commit; {"volumes", "confirm_volumes"}; undo restores what git holds and the kept .env files
 func (s *Service) lifecycleActions() []action.Def {
 	return []action.Def{
 		{
@@ -109,11 +110,7 @@ func (s *Service) lifecycleActions() []action.Def {
 				if ref.Head == "" {
 					return nil
 				}
-				label := "Restore " + r.Target.Name + " from " + short(ref.Head)
-				if removeOf(r).Volumes && len(ref.Volumes) > 0 {
-					label += " (its volumes start empty)"
-				}
-				return &action.Undo{Action: ActionRollback, Params: commitParams(ref.Head), Label: label}
+				return &action.Undo{Action: ActionRollback, Params: commitParams(ref.Head), Label: removeUndoLabel(r, ref)}
 			},
 			Execute: s.executeLifecycle,
 		},
@@ -207,13 +204,47 @@ func lifecycleSteps(r action.Request) []action.Step {
 			steps = append(steps, kept("Keep the volumes ")...)
 		}
 		if ref.Location == stackproto.LocationExternal {
-			steps = append(steps, action.Step{Label: "Stop managing it; its files stay at " + ref.Path})
-		} else {
-			steps = append(steps, action.Step{Label: "Delete its folder from the stacks root, with anything else kept there, as a commit: its history keeps the file. Its .env files git doesn't hold are kept on the node for 30 days, and restoring the stack puts them back"})
+			return append(steps, action.Step{Label: "Stop managing it; its files stay at " + ref.Path})
 		}
-		return steps
+		return append(steps, removeFolderSteps(ref)...)
 	}
 	return nil
+}
+
+// removeFolderSteps say plainly what Remove deletes from the root: the
+// whole folder, and with it everything git doesn't hold (bind-mounted data
+// kept there included), which no restore brings back.
+func removeFolderSteps(ref targetRef) []action.Step {
+	folder := cmp.Or(ref.Path, "its folder")
+	steps := []action.Step{{Label: "Delete " + folder + " and everything in it, recorded as a commit"}}
+	if len(ref.Untracked) > 0 {
+		steps = append(steps, action.Step{Label: "Deleted for good, because git doesn't hold them: " + strings.Join(ref.Untracked, ", ") +
+			". Data a bind mount keeps in the folder goes with it"})
+	}
+	return append(steps, action.Step{Label: "Undo brings back only what git holds (the compose file and anything else committed) and the .env files, which the node keeps for 30 days"})
+}
+
+// removeUndoLabel says what Remove's undo brings back, and what it doesn't.
+func removeUndoLabel(r action.Request, ref targetRef) string {
+	if ref.Location == stackproto.LocationExternal {
+		return "Restore " + r.Target.Name + " from " + short(ref.Head)
+	}
+	label := "Restore " + r.Target.Name + "'s committed files and .env from " + short(ref.Head)
+	var notes []string
+	switch len(ref.Untracked) {
+	case 0:
+	case 1:
+		notes = append(notes, ref.Untracked[0]+" stays deleted")
+	default:
+		notes = append(notes, andList(ref.Untracked)+" stay deleted")
+	}
+	if removeOf(r).Volumes && len(ref.Volumes) > 0 {
+		notes = append(notes, "its volumes start empty")
+	}
+	if len(notes) > 0 {
+		label += " (" + strings.Join(notes, "; ") + ")"
+	}
+	return label
 }
 
 // ── execute ──────────────────────────────────────────────────────────────
@@ -236,8 +267,10 @@ func (s *Service) executeLifecycle(ctx context.Context, r action.Request, run *a
 		return s.deployHead(ctx, r, ref, run)
 	}
 	if err != nil {
-		if _, code, msg := statusOf(err); code == "forbidden" && r.Action == ActionRemove {
-			return action.Fail(code, msg+" Removing stacks is off by default: add remove to stacks.allow in the node's policy.yaml to turn it on.")
+		if _, code, _ := statusOf(err); code == "forbidden" && r.Action == ActionRemove {
+			// The plan refuses this ahead of time when the hub knows the
+			// node's policy; an older node only says so now.
+			return action.Fail(code, policySentence(s.nodeName(ctx, ref.Node), stackproto.PermRemove))
 		}
 		return nodeFail(err)
 	}

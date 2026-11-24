@@ -145,10 +145,10 @@ func TestFetchFromALocalRemote(t *testing.T) {
 	// A missing file, a missing branch and a bad path.
 	missing := req
 	missing.Path = "nope/compose.yaml"
-	if err := n.call(stackproto.VerbFetch, missing, nil); codeOf(err) != stackproto.CodeNotFound {
+	if err := n.call(stackproto.VerbFetch, missing, nil); codeOf(err) != stackproto.CodeNoFile {
 		t.Errorf("missing file: %v", err)
 	}
-	if err := n.call(stackproto.VerbRemoteCheck, stackproto.RemoteCheckRequest{URL: up.url(), Branch: "nope"}, nil); codeOf(err) != stackproto.CodeNotFound {
+	if err := n.call(stackproto.VerbRemoteCheck, stackproto.RemoteCheckRequest{URL: up.url(), Branch: "nope"}, nil); codeOf(err) != stackproto.CodeNoBranch {
 		t.Errorf("missing branch: %v", err)
 	}
 	for _, p := range []string{"", "/etc/passwd", "../x", "media/../../x", "a//b", "."} {
