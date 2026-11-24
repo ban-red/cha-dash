@@ -17,6 +17,9 @@
  * (an admin's setting), a row whose image names its GitHub repository shows
  * the releases since the version it runs.
  *
+ * Cha Dash itself (SelfUpdate.vue) follows the list: the hub's own image,
+ * updated through the node beside it, for owners and admins.
+ *
  * Its own chunk, loaded with the pane.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -29,6 +32,7 @@ import Glyph from '../ui/marks/Glyph.vue';
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
 import ReleaseNotes from './ReleaseNotes.vue';
+import SelfUpdate from './SelfUpdate.vue';
 import SettingsHelp from './SettingsHelp.vue';
 import UpdateRollouts from './UpdateRollouts.vue';
 import UpdateWindows from './UpdateWindows.vue';
@@ -441,6 +445,8 @@ const notesOpen = ref<Record<string, boolean>>({});
       </details>
     </section>
   </template>
+
+  <SelfUpdate v-if="isAdmin" />
 
   <UpdateRollouts :rollouts="rollouts" :windows="windows" :status="rolloutStatus" :error="rolloutError" @changed="loadRollouts" @retry="loadRollouts" />
   <UpdateWindows :windows="windows" :status="windowStatus" :error="windowError" @changed="loadWindows" @retry="loadWindows" />

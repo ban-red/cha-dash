@@ -160,8 +160,11 @@ describe('Settings → Stacks: the list', () => {
       'chadash Cha Dash’s own stack · view only',
       'dns edited outside Cha Dash',
     ]);
-    expect(rows[0]!.find('.m').text().replace(/\s+/g, ' ')).toContain('running · 2/2 · aaaaaaa Deploy media: recreate web');
-    expect(rows[2]!.find('.m').text().replace(/\s+/g, ' ')).toContain('partly running · 1/2 · adopted in place at /srv/dns · not deployed yet');
+    // The status sits at the row's end, before ›; the meta line keeps where it lives and the last commit.
+    expect(rows[0]!.find('.end .st-status').text()).toBe('running · 2/2');
+    expect(rows[0]!.find('.m').text().replace(/\s+/g, ' ')).toContain('aaaaaaa Deploy media: recreate web');
+    expect(rows[2]!.find('.end .st-status').text()).toBe('partly running · 1/2');
+    expect(rows[2]!.find('.m').text().replace(/\s+/g, ' ')).toContain('adopted in place at /srv/dns · not deployed yet');
     expect(rows[0]!.attributes('href')).toBe('/settings/stacks/local/media');
     expect(w.text()).toContain('The node edge hasn’t checked in for 4 minutes.');
     const detected = w.findAll('.sk-node').at(0)!.findAll('div.sk-row');
@@ -285,7 +288,7 @@ describe('Settings → Stacks: one stack', () => {
     await settle();
     expect(f.last('PUT', '/api/stacks/local/media')?.body).toEqual({ content: DRAFTED + '# more\n', revision: 3 });
     expect(w.text()).toContain('now revision 4');
-    await w.findAll('button').find((b) => b.text() === 'Save mine anyway')!.trigger('click');
+    await w.findAll('button').find((b) => b.text() === 'Save mine over theirs')!.trigger('click');
     await settle();
     expect(f.last('PUT', '/api/stacks/local/media')?.body).toEqual({ content: DRAFTED + '# more\n', revision: 4 });
     expect(h.ui.state.toasts.at(-1)?.text).toBe('Draft saved. Deploy it when you’re ready.');
@@ -341,6 +344,11 @@ describe('Settings → Stacks: one stack', () => {
     const w = h.mountIn(StacksPane);
     await settle();
     await w.findAll('.sk-h')[1]!.find('button').trigger('click');
+    await settle();
+    // First what that version changes (stack-page-ux.test.ts covers the review), then the plan.
+    expect(e.plans).toEqual([]);
+    const go = [...document.querySelectorAll('dialog.sk-rb button')].find((b) => b.textContent?.trim().startsWith('Roll back to ccccccc')) as HTMLButtonElement;
+    go.click();
     await settle();
     expect(e.plans).toEqual([{ action: 'stack.rollback', target: 'stack:local/media', params: { commit: 'c'.repeat(40) } }]);
     expect(h.ui.state.confirm?.kind).toBe('hold');
@@ -404,18 +412,17 @@ describe('Settings → Stacks: one stack', () => {
     );
   });
 
-  it('offers the lifecycle for the stack’s state, and Remove takes its volumes only with the name typed again', async () => {
+  it('offers the lifecycle for the stack’s state, and Remove asks about its volumes in its own review', async () => {
     const at = (status: StackDetail['status']) => lifecycleOffers({ name: 'media', managed: true, protected: false, status }).map((o) => `${o.text} ${o.tier}`);
-    expect(at('running')).toEqual(['Update T2', 'Stop T1', 'Restart T1', 'Force re-deploy T2', 'Take down T2', 'Remove T3']);
-    expect(at('stopped')).toEqual(['Update T2', 'Start T1', 'Restart T1', 'Force re-deploy T2', 'Take down T2', 'Remove T3']);
-    expect(at('partial')).toEqual(['Update T2', 'Stop T1', 'Start T1', 'Restart T1', 'Force re-deploy T2', 'Take down T2', 'Remove T3']);
+    expect(at('running')).toEqual(['Update images T2', 'Stop T1', 'Restart T1', 'Force re-deploy T2', 'Take down T2', 'Remove T3']);
+    expect(at('stopped')).toEqual(['Update images T2', 'Start T1', 'Restart T1', 'Force re-deploy T2', 'Take down T2', 'Remove T3']);
+    expect(at('partial')).toEqual(['Update images T2', 'Stop T1', 'Start T1', 'Restart T1', 'Force re-deploy T2', 'Take down T2', 'Remove T3']);
     expect(at('down')).toEqual(['Start T1', 'Remove T3']);
     expect(lifecycleOffers({ name: 'media', managed: true, protected: false, status: 'down' })[0]!.label).toBe('Start media (deploys its last commit)');
     expect(lifecycleOffers({ name: 'chadash', managed: true, protected: true, status: 'running' })).toEqual([]);
     expect(lifecycleOffers({ name: 'loose', managed: false, protected: false, status: 'running' })).toEqual([]);
-    expect(removeParams('media', false, '')).toEqual({});
-    expect(removeParams('media', true, 'medi')).toBeNull();
-    expect(removeParams('media', true, ' media ')).toEqual({ volumes: true, confirm_volumes: 'media' });
+    expect(removeParams('media', false)).toEqual({});
+    expect(removeParams('media', true)).toEqual({ volumes: true, confirm_volumes: 'media' });
 
     const { e } = hub({ 'GET /api/stacks/local/media': { status: 200, body: media({ volumes: ['media_data'] }) } });
     const h = open('/settings/stacks/local/media');
@@ -423,14 +430,17 @@ describe('Settings → Stacks: one stack', () => {
     await settle();
     await settle();
     expect(w.find('[data-subject="stack:local/media"]').exists()).toBe(true);
-    expect(w.findAll('.skl button').map((b) => b.text())).toEqual(['UpdateT2', 'StopT1', 'RestartT1', 'Force re-deployT2', 'Take downT2', 'RemoveT3']);
+    // The everyday actions are buttons; the rest are in More actions (stack-actions.test.ts covers the menu).
+    expect(w.findAll('.skl-acts > .btn').map((b) => b.text())).toEqual(['Update imagesT2', 'StopT1', 'RestartT1', 'More actions']);
 
-    const remove = () => w.find('button[aria-label="Remove media"]');
-    await w.find('.skl-vols input[type="checkbox"]').setValue(true);
-    expect(remove().attributes('disabled')).toBeDefined();
-    await w.find('.skl-vols input[autocomplete="off"]').setValue('media');
-    expect(remove().attributes('disabled')).toBeUndefined();
-    await remove().trigger('click');
+    await w.find('.skl-more').trigger('click');
+    await settle();
+    (document.querySelector('.skl-pop .skl-item.danger') as HTMLButtonElement).click();
+    await settle();
+    const review = document.querySelector('dialog.skr')!;
+    (review.querySelector('input[type="checkbox"]') as HTMLInputElement).click();
+    await settle();
+    ([...review.querySelectorAll('button')].find((b) => b.textContent === 'Continue: remove it and its volumes') as HTMLButtonElement).click();
     await settle();
     expect(e.plans.at(-1)).toEqual({ action: 'stack.remove', target: 'stack:local/media', params: { volumes: true, confirm_volumes: 'media' } });
   });
@@ -441,9 +451,12 @@ describe('Settings → Stacks: one stack', () => {
     const w = h.mountIn(StacksPane);
     await settle();
     await settle();
-    const btn = w.find('button[aria-label="Force re-deploy media (pull every image, recreate every container)"]');
-    expect(btn.text()).toBe('Force re-deployT2');
-    await btn.trigger('click');
+    await w.find('.skl-more').trigger('click');
+    await settle();
+    const item = document.querySelector('.skl-pop [role="menuitem"]') as HTMLButtonElement;
+    expect(document.getElementById(item.getAttribute('aria-labelledby')!)!.textContent).toBe('Force re-deploy');
+    expect(item.textContent).toContain('T2');
+    item.click();
     await settle();
     expect(e.plans.at(-1)).toEqual({ action: 'stack.redeploy', target: 'stack:local/media' });
   });

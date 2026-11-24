@@ -1,29 +1,51 @@
 <script setup lang="ts">
 /**
- * One stack, or a new one (`fresh`): the compose file in UiCodeEditor,
- * checked by the hub as you type (600 ms after the last key, nothing saved),
- * with its messages, the secrets it references, the plan per service and the
- * line diff against the committed file. Save draft keeps it on the hub
- * (`PUT` with the draft's revision; a 409 says someone else saved first).
+ * One stack's page, or a new stack (`fresh`). Top to bottom: the stack's
+ * name as the page title with its node and status, what it is (path, .env,
+ * notes), its services' live state; then the compose file in UiCodeEditor,
+ * checked by the hub as you type (600 ms after the last key, nothing
+ * saved), with its messages, the secrets it references, the plan per
+ * service and the line diff against the committed file, then Save draft
+ * and Deploy; the task working on it and how it ended; Manage (StackManage:
+ * the lifecycle, with rare and destructive actions in its menu); logs,
+ * history and Follow git.
+ *
+ * Save draft keeps the file on the hub (`PUT` with the draft's revision). A
+ * 409 says who saved theirs and when; Load theirs keeps a copy of yours to
+ * put back. Unsaved edits, on a stack or a new one, guard every way out
+ * (lib/leave.ts): the leave dialog can save the draft first.
+ *
+ * A secret the file references that isn't set is a warning, not an error
+ * (the hub still plans with a placeholder); Deploy names it, and each one
+ * can be set right here, write-only, through the step-up.
  *
  * Deploy plans `stack.deploy` through the safety ladder, so the hold ring
- * shows the plan's steps and blast radius, then this page follows the task on
- * the `tasks` topic: its step, progress and log, and how it ended. History
- * rolls back with `stack.rollback`; a drifted stack accepts the edits made
- * outside Cha Dash with `stack.adopt`.
+ * shows the plan's steps and blast radius, then this page follows the task
+ * on the `tasks` topic: its step, progress and log, and how it ended, with
+ * the next steps for a failure (roll back to the version before, follow the
+ * logs, accept edits made outside Cha Dash). History rolls back with
+ * `stack.rollback`, after showing what that version changes (the hub checks
+ * that commit's file: `validate` with `at`).
+ *
+ * Opening a stack puts focus on its title; leaving for the list puts it back
+ * on that stack's row.
  *
  * No editor library: UiCodeEditor is our own textarea over a highlight layer,
  * in the Stacks chunk.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
 import { ago, absolute, plural } from '../lib/format';
 import { hubWords, isDone } from '../lib/actions';
 import { ApiError } from '../lib/api';
-import { navigate, stackPath } from '../lib/router';
+import { focusFirst } from '../lib/focus';
+import { useLeaveGuard } from '../lib/leave';
+import { navigate, route, settingsPath, stackPath } from '../lib/router';
 import type { Task } from '../model/types';
+import { StepUpCancelled } from '../stores/actions';
 import { useUi } from '../stores/ui';
 import {
+  DRIFT_BLOCKS,
   KIND_WORDS,
   PLAN_WORDS,
   PROTECTED_WORDS,
@@ -31,22 +53,26 @@ import {
   STACK_NAME_RE,
   STARTER,
   STATUS_GLYPH,
+  andList,
   conflictRevision,
   discardDraft,
   getStack,
   outcomeHeadline,
+  putSecret,
   saveDraft,
   serviceWords,
   statusWords,
   targetOf,
   twoWriters,
   validateStack,
+  validateStackAt,
   type HistoryEntry,
   type StackDetail,
   type StackNode,
   type Validation,
 } from './stacks';
 import UiButton from '../ui/Button.vue';
+import UiDialog from '../ui/Dialog.vue';
 import UiField from '../ui/Field.vue';
 import UiCodeEditor from '../ui/CodeEditor.vue';
 import StackSync from './StackSync.vue';
@@ -54,13 +80,29 @@ import { editWhere, sourceWords, type SyncView } from './sync';
 import StackManage from './StackManage.vue';
 import StackLogs from './StackLogs.vue';
 
-const props = withDefaults(defineProps<{ node?: string; name?: string; fresh?: boolean; nodes?: StackNode[]; debounceMs?: number }>(), {
-  node: '',
-  name: '',
-  fresh: false,
-  nodes: () => [],
-  debounceMs: 600,
-});
+const props = withDefaults(
+  defineProps<{
+    node?: string;
+    name?: string;
+    fresh?: boolean;
+    nodes?: StackNode[];
+    /** New stack: where the list of nodes is (StacksPane's load), so "no node online" is said only once it's known. */
+    nodesStatus?: 'loading' | 'ready' | 'error' | 'absent';
+    nodesError?: string;
+    debounceMs?: number;
+  }>(),
+  {
+    node: '',
+    name: '',
+    fresh: false,
+    nodes: () => [],
+    nodesStatus: 'ready',
+    nodesError: '',
+    debounceMs: 600,
+  },
+);
+/** New stack: load the nodes again. */
+const emit = defineEmits<{ retry: [] }>();
 
 const ui = useUi();
 const uid = useId();
@@ -73,15 +115,18 @@ const status = ref<'loading' | 'ready' | 'error'>(props.fresh ? 'ready' : 'loadi
 const loadError = ref('');
 const loadCode = ref('');
 const content = ref(props.fresh ? STARTER : '');
+const newNode = ref('');
+const newName = ref('');
 
 /** What's saved on the hub: the draft, else the committed file. */
 const base = computed(() => detail.value?.draft?.content ?? detail.value?.content ?? '');
-const dirty = computed(() => (props.fresh ? false : content.value !== base.value));
+/** Edits that would be lost: on a new stack, a name or a changed file. */
+const dirty = computed(() => (props.fresh ? content.value !== STARTER || !!newName.value.trim() : !!detail.value && content.value !== base.value));
 
-async function load(): Promise<void> {
+async function load(opts: { reset?: boolean } = {}): Promise<void> {
   if (props.fresh) return;
   try {
-    const keep = detail.value && dirty.value;
+    const keep = !opts.reset && detail.value && dirty.value;
     detail.value = await getStack(props.node, props.name);
     if (!keep) content.value = base.value;
     status.value = 'ready';
@@ -103,6 +148,18 @@ const protectedWords = computed(() => detail.value?.protected_reason || PROTECTE
 /** A stack that follows git is edited in git: the file here is read-only. */
 const synced = computed(() => detail.value?.sync ?? null);
 const readOnly = computed(() => isProtected.value || !!synced.value);
+/** Only ever a draft: no committed file and no history. Discarding the draft removes it. */
+const neverDeployed = computed(() => !!detail.value && !detail.value.content && !detail.value.history.length);
+
+const headerStatus = computed(() => {
+  const d = detail.value;
+  if (!d) return undefined;
+  if (neverDeployed.value && d.draft && !d.services.length) return { glyph: 'off' as const, words: 'draft · not deployed yet' };
+  return {
+    glyph: STATUS_GLYPH[d.status] ?? 'repair',
+    words: statusWords({ status: d.status, services: d.services.length, running: d.services.filter((s) => s.state === 'running').length }),
+  };
+});
 
 function onSyncChanged(s: SyncView | null): void {
   if (!detail.value) return;
@@ -112,18 +169,43 @@ function onSyncChanged(s: SyncView | null): void {
   if (s && !s.running) void load();
 }
 
+/** What starting to follow git would replace, said in the Follow form before it's saved. */
+const followReplaces = computed(() => {
+  const d = detail.value;
+  if (!d || d.sync) return '';
+  const draft = d.draft && !d.draft.source?.startsWith('git:') ? d.draft : null;
+  const what =
+    dirty.value && draft
+      ? `the unsaved edits on screen and the saved draft (revision ${draft.revision})`
+      : dirty.value
+        ? 'the unsaved edits on screen'
+        : draft
+          ? `the saved draft (revision ${draft.revision}, saved by ${draft.updated_by})`
+          : '';
+  return what ? `Following git replaces ${what} with the file from git. They can’t be got back.` : '';
+});
+
 // What people call the node: its name, or its ID when the list doesn't have it.
 const nodeLabel = computed(() => props.nodes.find((n) => n.node === props.node)?.name || props.node);
+
+// ── unsaved edits ask before they're lost ──
+
+useLeaveGuard({
+  when: () => dirty.value && !readOnly.value,
+  what: () => (props.fresh ? newName.value.trim() || 'The new stack' : props.name),
+  save: () => save(undefined, { leaving: true }),
+});
 
 // ── a new stack: where and what it's called ──
 
 const onlineNodes = computed(() => props.nodes.filter((n) => n.online && !n.error));
-const newNode = ref('');
-const newName = ref('');
+/** `?node=` from the list's "New stack on <node>". */
+const wantNode = props.fresh ? (route.value.query['node'] ?? '') : '';
 watch(
   onlineNodes,
   (ns) => {
-    if (!ns.some((n) => n.node === newNode.value)) newNode.value = ns[0]?.node ?? '';
+    if (ns.some((n) => n.node === newNode.value)) return;
+    newNode.value = ns.find((n) => n.node === wantNode)?.node ?? ns[0]?.node ?? '';
   },
   { immediate: true },
 );
@@ -233,70 +315,205 @@ const lineMarks = computed(() => {
   }
   return marks;
 });
-const escArmed = ref(false);
 
 /** Put the caret on a line the hub named, and scroll it into view. */
 function gotoLine(line: number): void {
   area.value?.revealLine(line);
 }
 
-/** Esc in the editor with unsaved edits asks once before Settings closes. */
-function onEsc(e: KeyboardEvent): void {
-  if (!dirty.value || escArmed.value) return;
-  e.preventDefault();
-  escArmed.value = true;
+// ── setting a secret the file needs, right here ──
+
+/** The unset secret whose Set form is open. */
+const setting = ref('');
+const setValue = ref('');
+const setError = ref('');
+const setSaving = ref(false);
+const setId = (n: string) => `${uid}-set-${n}`;
+
+async function openSet(n: string): Promise<void> {
+  if (setting.value === n) return closeSet(n);
+  setting.value = n;
+  setValue.value = '';
+  setError.value = '';
+  await focusFirst(`${uid}-sv`);
 }
-watch(content, () => (escArmed.value = false));
+
+function closeSet(n: string): void {
+  setting.value = '';
+  setValue.value = '';
+  setError.value = '';
+  void focusFirst(setId(n), `${uid}-sec-h`);
+}
+
+async function saveSecret(n: string): Promise<void> {
+  // aria-disabled, not disabled, while saving: the button keeps focus for the step-up to return to.
+  if (setSaving.value) return;
+  const typed = setValue.value;
+  if (!typed) {
+    setError.value = `Type the value for ${n}.`;
+    void focusFirst(`${uid}-sv`);
+    return;
+  }
+  setError.value = '';
+  setSaving.value = true;
+  try {
+    await ui.withStepUp(`Set the stack secret ${n}`, () => putSecret(n, typed));
+    setting.value = '';
+    setValue.value = '';
+    const mark = <T extends { name: string; set: boolean }>(xs: T[]) => xs.map((s) => (s.name === n ? { ...s, set: true } : s));
+    if (validation.value) validation.value = { ...validation.value, secrets: mark(validation.value.secrets) };
+    if (detail.value) detail.value = { ...detail.value, secrets: mark(detail.value.secrets) };
+    ui.toast(`${n} is set. Cha Dash keeps it and never shows it again.`);
+    const next = unset.value.find((x) => x !== n);
+    void focusFirst(next ? setId(next) : '', `${uid}-sec-h`);
+    // The hub's messages and plan follow the secret's new state.
+    clearTimeout(timer);
+    await validate();
+  } catch (err) {
+    setError.value =
+      err instanceof StepUpCancelled
+        ? 'Not saved. The value is still in the field: press Save to try again.'
+        : `${hubWords(err, `${n} wasn’t saved.`)} The value is still in the field.`;
+    void focusFirst(`${uid}-sv`);
+  } finally {
+    setSaving.value = false;
+  }
+}
 
 // ── drafts ──
 
 const saving = ref(false);
 const saveError = ref('');
 const conflict = ref<number>();
+/** Who saved the draft that beat ours, and when (read after the 409). */
+const theirs = ref<{ by: string; at: string }>();
+/** Your text, kept after Load theirs so it can be put back. */
+const mine = ref<string>();
 const confirmDiscard = ref(false);
 
-async function save(revision?: number): Promise<void> {
-  if (props.fresh) return saveNew();
+/** The save on its way to the hub, so a second one waits for it instead of racing it with the old revision. */
+let saveRun: Promise<boolean> | null = null;
+
+/**
+ * Save the draft. Resolves true when the edits are safe on the hub. From the
+ * leave dialog (`leaving`) a new stack doesn't open its page: the way out
+ * goes on instead. While a save is running, another waits for it, then
+ * saves again (with the new revision) only if the text changed meanwhile.
+ */
+async function save(revision?: number, opts: { leaving?: boolean } = {}): Promise<boolean> {
+  while (saveRun) {
+    const ok = await saveRun;
+    if (!ok) return false;
+    // A new stack's save made it: what's on screen is in it.
+    if (props.fresh) return true;
+    revision = undefined;
+  }
+  const run = props.fresh ? saveNew(opts.leaving) : saveOnce(revision);
+  saveRun = run;
+  try {
+    return await run;
+  } finally {
+    if (saveRun === run) saveRun = null;
+  }
+}
+
+/** Save draft: aria-disabled rather than disabled, so a keyboard user's focus stays on it after the save. */
+const saveBlocked = computed(() => saving.value || (props.fresh ? !where.value || !onlineNodes.value.length : !dirty.value));
+
+function onSaveDraft(): void {
+  if (!saveBlocked.value) void save();
+}
+
+async function saveOnce(revision?: number): Promise<boolean> {
+  if (revision === undefined && !dirty.value) return true;
   saving.value = true;
   saveError.value = '';
   try {
     const d = await saveDraft(props.node, props.name, content.value, revision ?? detail.value?.draft?.revision ?? 0);
     if (detail.value) detail.value = { ...detail.value, draft: d };
     conflict.value = undefined;
+    theirs.value = undefined;
+    mine.value = undefined;
     ui.toast('Draft saved. Deploy it when you’re ready.');
+    return true;
   } catch (err) {
     const rev = conflictRevision(err);
-    if (rev !== undefined) conflict.value = rev;
-    else saveError.value = hubWords(err, 'The draft wasn’t saved.');
+    if (rev !== undefined) {
+      conflict.value = rev;
+      void readTheirs();
+    } else saveError.value = hubWords(err, 'The draft wasn’t saved.');
+    return false;
   } finally {
     saving.value = false;
   }
 }
 
-async function loadTheirs(): Promise<void> {
-  conflict.value = undefined;
-  detail.value = undefined;
-  await load();
+async function readTheirs(): Promise<void> {
+  try {
+    const d = await getStack(props.node, props.name);
+    theirs.value = d.draft ? { by: d.draft.updated_by, at: d.draft.updated_at } : undefined;
+    now.value = Date.now();
+  } catch {
+    // The note says enough without a name.
+  }
 }
 
-async function saveNew(): Promise<void> {
+const conflictWords = computed(() => {
+  const who = theirs.value ? `${theirs.value.by} saved this draft ${ago(theirs.value.at, now.value)}, after you opened it` : 'Someone saved this draft since you opened it';
+  return `${who} (now revision ${conflict.value}). Load theirs to see it, or save yours over it.`;
+});
+
+async function loadTheirs(): Promise<void> {
+  const keep = content.value;
+  const by = theirs.value?.by;
+  conflict.value = undefined;
+  await load({ reset: true });
+  mine.value = keep;
+  theirs.value = by ? { by, at: '' } : undefined;
+}
+
+function putMineBack(): void {
+  if (mine.value !== undefined) content.value = mine.value;
+  mine.value = undefined;
+  theirs.value = undefined;
+}
+
+async function saveNew(leaving = false): Promise<boolean> {
   nameTouched.value = true;
   const w = where.value;
-  if (!w) return;
+  if (!w) {
+    if (!onlineNodes.value.length) saveError.value = 'There’s no node online to save it on.';
+    else void focusFirst(`${uid}-name`);
+    return false;
+  }
   saving.value = true;
   saveError.value = '';
   try {
     await saveDraft(w.node, w.name, content.value, 0);
     ui.toast(`Draft saved for ${w.name}. Deploy it when you’re ready.`);
-    navigate(stackPath(w.node, w.name), { replace: true });
+    if (!leaving) navigate(stackPath(w.node, w.name), { replace: true, force: true });
+    return true;
   } catch (err) {
     saveError.value = hubWords(err, 'The draft wasn’t saved.');
+    return false;
   } finally {
     saving.value = false;
   }
 }
 
+function askDiscard(): void {
+  confirmDiscard.value = true;
+  void focusFirst(`${uid}-keep`);
+}
+
+function keepDraft(): void {
+  confirmDiscard.value = false;
+  void focusFirst(`${uid}-discard`, `${uid}-save`, 'ske-h');
+}
+
 async function discard(): Promise<void> {
+  if (saving.value) return;
+  const gone = neverDeployed.value;
   saving.value = true;
   saveError.value = '';
   try {
@@ -304,8 +521,9 @@ async function discard(): Promise<void> {
     confirmDiscard.value = false;
     if (detail.value) detail.value = { ...detail.value, draft: null };
     content.value = detail.value?.content ?? '';
-    ui.toast('Draft discarded.');
-    if (!detail.value?.content && !detail.value?.history.length) navigate(stackPath(), { replace: true });
+    ui.toast(gone ? `${props.name} is gone: it was only ever a draft.` : 'Draft discarded.');
+    if (gone) navigate(stackPath(), { replace: true, force: true });
+    else void focusFirst(`${uid}-save`, 'ske-h');
   } catch (err) {
     saveError.value = hubWords(err, 'The draft wasn’t discarded.');
   } finally {
@@ -351,11 +569,11 @@ const outcome = computed(() => {
           : t.action === 'stack.adopt'
             ? 'Done. Cha Dash keeps the file’s history from here.'
             : `Done: ${t.label}.`;
-    return { tone: 'ok' as const, headline: words, message: '' };
+    return { tone: 'ok' as const, headline: words, message: '', code: '' };
   }
-  if (t.state === 'cancelled') return { tone: 'attn' as const, headline: `Cancelled: ${t.label}.`, message: '' };
-  const code = t.error?.code;
-  return { tone: code === 'rolled_back' || code === 'blocked' ? ('attn' as const) : ('bad' as const), headline: outcomeHeadline(code), message: t.error?.message ?? '' };
+  if (t.state === 'cancelled') return { tone: 'attn' as const, headline: `Cancelled: ${t.label}.`, message: '', code: '' };
+  const code = t.error?.code ?? '';
+  return { tone: code === 'rolled_back' || code === 'blocked' ? ('attn' as const) : ('bad' as const), headline: outcomeHeadline(code), message: t.error?.message ?? '', code };
 });
 
 watch(
@@ -367,6 +585,44 @@ watch(
 
 function dismiss(): void {
   if (task.value) dismissed.value = new Set([...dismissed.value, task.value.id]);
+  void focusFirst(`${uid}-deploy`, 'ske-h');
+}
+
+/** Tasks that change which version runs: after one fails, rolling back is a next step. */
+const CHANGES_VERSION = new Set(['stack.deploy', 'stack.redeploy', 'stack.update', 'stack.rollback']);
+/** The commit the failed task made, from its log ("Commit abc1234"). */
+const attempt = computed(() => {
+  for (const l of task.value?.log ?? []) {
+    const m = /^Commit ([0-9a-f]{7,40})/.exec(l);
+    if (m?.[1]) return m[1];
+  }
+  return '';
+});
+/** The version before a failed deploy: what "Roll back to …" offers. Undefined when the failure changed nothing. */
+const goodBefore = computed<HistoryEntry | undefined>(() => {
+  const t = task.value;
+  const o = outcome.value;
+  const hist = detail.value?.history ?? [];
+  if (!t || !o || o.tone !== 'bad' || !CHANGES_VERSION.has(t.action)) return undefined;
+  const at = attempt.value ? hist.findIndex((h) => h.commit.startsWith(attempt.value)) : -1;
+  if (at >= 0) return hist[at + 1];
+  return o.code === 'stuck' ? hist[1] : undefined;
+});
+const canRollBack = computed(() => canHold.value && !isProtected.value);
+const nextWords = computed(() => {
+  const o = outcome.value;
+  if (!o || o.tone === 'ok') return '';
+  const back = goodBefore.value && canRollBack.value ? goodBefore.value.short : '';
+  if (o.code === 'stuck') return back ? `Next: check its logs, then roll back to ${back} or fix the file and deploy again.` : 'Next: check its logs, then fix the file and deploy again.';
+  if (o.code === 'rolled_back') return 'The version before runs again. Its logs may say why the new one failed.';
+  if (o.code === 'drift') return 'Accept the edits made outside Cha Dash, then try again.';
+  if (back) return `To get back to the version before, roll back to ${back}. Its logs may say what went wrong.`;
+  return '';
+});
+const logsShown = computed(() => !!detail.value?.managed && !props.fresh && ui.can.value.readData);
+const logs = useTemplateRef<InstanceType<typeof StackLogs>>('logs');
+function followLogs(): void {
+  void logs.value?.follow();
 }
 
 // ── actions ──
@@ -385,7 +641,7 @@ const deployBlock = computed(() => {
   if (pending.value) return 'Checking the file…';
   if (validateError.value) return validateError.value;
   if (!validation.value?.ok) return 'Fix the errors in the file first.';
-  if (unset.value.length) return `Set ${unset.value.join(', ')} in Stack secrets first.`;
+  if (unset.value.length) return `Set ${andList(unset.value)} first.`;
   if (!validation.value.plan) return 'The hub has no plan for this file yet.';
   if (!changes.value && validation.value.plan.services.every((s) => s.action === 'unchanged')) return 'Nothing changed against what’s deployed.';
   return '';
@@ -396,11 +652,47 @@ function deploy(): void {
   void ui.runAction({ action: 'stack.deploy', target: target.value, label: `Deploy ${props.name}`, tier: 'T2' });
 }
 
+/** Why Roll back can't run now, said beside it. */
+const rollbackBlock = computed(() => (running.value ? 'A task is working on this stack.' : detail.value?.drift ? DRIFT_BLOCKS : ''));
+
 function rollback(h: HistoryEntry): void {
   void ui.runAction({ action: 'stack.rollback', target: target.value, params: { commit: h.commit }, label: `Roll back ${props.name} to ${h.short}`, tier: 'T2' });
 }
 
+/** Roll back to this: first what that version changes, from the hub's check of its file. */
+const review = ref<{ h: HistoryEntry; state: 'loading' | 'ready' | 'error'; v?: Validation; error?: string }>();
+let reviewOpener: HTMLElement | null = null;
+const reviewChanges = computed(() => (review.value?.v?.diff ?? []).some((d) => d.op === '+' || d.op === '-'));
+const reviewUnset = computed(() => (review.value?.v?.secrets ?? []).filter((s) => !s.set).map((s) => s.name));
+
+async function reviewRollback(h: HistoryEntry): Promise<void> {
+  if (rollbackBlock.value || review.value) return;
+  reviewOpener = document.activeElement as HTMLElement | null;
+  review.value = { h, state: 'loading' };
+  try {
+    const v = await validateStackAt(props.node, props.name, h.commit);
+    if (review.value?.h.commit === h.commit) review.value = { h, state: 'ready', v };
+  } catch (err) {
+    if (review.value?.h.commit === h.commit) review.value = { h, state: 'error', error: hubWords(err, 'What that version changes couldn’t be read.') };
+  }
+}
+
+function closeReview(): void {
+  review.value = undefined;
+  const back = reviewOpener;
+  reviewOpener = null;
+  void focusFirst(back, 'ske-h');
+}
+
+function confirmRollback(): void {
+  const h = review.value?.h;
+  review.value = undefined;
+  reviewOpener = null;
+  if (h && !rollbackBlock.value) rollback(h);
+}
+
 function acceptDrift(): void {
+  if (running.value) return;
   void ui.runAction({ action: 'stack.adopt', target: target.value, label: `Accept the edits made outside Cha Dash to ${props.name}`, tier: 'T1' });
 }
 
@@ -411,7 +703,44 @@ const metaLine = computed(() =>
     .join(' · '),
 );
 
+const updatesPath = `${settingsPath('updates')}#self-update`;
+const secretsPath = computed(() => settingsPath('stacks', undefined, { secret: unset.value[0] }));
+
+// ── focus: on the title when the page opens, back on the stack's row when it closes ──
+
+/**
+ * After this page goes, focus the list's row for this stack once the list
+ * shows it, unless something else already took focus. Gives up when the
+ * route moves on or after five seconds.
+ */
+function backToRow(href: string): void {
+  if (typeof MutationObserver === 'undefined') return;
+  const from = route.value;
+  if (from.path !== stackPath()) return;
+  let obs: MutationObserver | undefined;
+  let stopAt: ReturnType<typeof setTimeout> | undefined;
+  const stop = (): void => {
+    obs?.disconnect();
+    clearTimeout(stopAt);
+  };
+  const tryFocus = (): boolean => {
+    if (route.value !== from) return true;
+    const a = document.activeElement;
+    if (a && a !== document.body && a.isConnected) return true;
+    const row = [...document.querySelectorAll<HTMLElement>('a.sk-row')].find((el) => el.getAttribute('href') === href);
+    row?.focus();
+    return !!row;
+  };
+  void nextTick(() => {
+    if (tryFocus()) return;
+    obs = new MutationObserver(() => tryFocus() && stop());
+    obs.observe(document.body, { childList: true, subtree: true });
+    stopAt = setTimeout(stop, 5000);
+  });
+}
+
 onMounted(async () => {
+  if (!props.fresh) document.getElementById('ske-h')?.focus();
   await load();
   if (status.value === 'ready') {
     clearTimeout(timer);
@@ -419,12 +748,13 @@ onMounted(async () => {
   }
   if (props.fresh) {
     await nextTick();
-    document.getElementById(`${uid}-name`)?.focus();
+    (document.getElementById(`${uid}-name`) ?? document.getElementById('ske-h'))?.focus();
   }
 });
 onBeforeUnmount(() => {
   clearTimeout(timer);
   inflight?.abort();
+  if (!props.fresh) backToRow(stackPath(props.node, props.name));
 });
 </script>
 
@@ -432,19 +762,18 @@ onBeforeUnmount(() => {
   <section class="st-section sk-editor" aria-labelledby="ske-h" :data-subject="detail && !fresh ? target : undefined" :data-subject-name="name">
     <a class="st-crumb" :href="stackPath()" @click.prevent="navigate(stackPath(), { replace: true })">‹ Stacks</a>
 
-    <!-- the header -->
-    <header v-if="fresh"><h3 id="ske-h">New stack</h3></header>
-    <header v-else>
-      <h3 id="ske-h">{{ name }} <span class="sk-on">on {{ nodeLabel }}</span></h3>
-      <span v-if="detail" class="st-meta st-status">
-        <Glyph :kind="STATUS_GLYPH[detail.status] ?? 'repair'" />{{ statusWords({ status: detail.status, services: detail.services.length, running: detail.services.filter((s) => s.state === 'running').length }) }}
-      </span>
-    </header>
+    <!-- the page's title: the stack, its node and its state -->
+    <div class="ske-head">
+      <h3 v-if="fresh" id="ske-h" class="ske-title" tabindex="-1">New stack</h3>
+      <h3 v-else id="ske-h" class="ske-title" tabindex="-1">{{ name }} <span class="sk-on">on {{ nodeLabel }}</span></h3>
+      <span v-if="headerStatus" class="st-status ske-status"><Glyph :kind="headerStatus.glyph" />{{ headerStatus.words }}</span>
+      <span v-if="dirty" class="chip">unsaved edits</span>
+    </div>
 
     <div v-if="status === 'loading'" class="st-skel" aria-busy="true"><span class="skel"></span><span class="skel"></span><span class="skel"></span></div>
     <div v-else-if="status === 'error'" :class="['st-note', loadCode === 'node_unavailable' ? 'hatched' : 'bad']" role="alert">
       <Glyph :kind="loadCode === 'node_unavailable' ? 'off' : 'down'" /><span>{{ loadError }}</span>
-      <UiButton v-if="loadCode !== 'not_found'" size="sm" @click="load">Try again</UiButton>
+      <UiButton v-if="loadCode !== 'not_found'" size="sm" @click="load()">Try again</UiButton>
     </div>
 
     <template v-else>
@@ -455,19 +784,46 @@ onBeforeUnmount(() => {
         <template v-if="detail.env.present"> · .env with {{ detail.env.keys.length ? detail.env.keys.join(', ') : 'no keys' }}</template>
         <template v-if="metaLine"> · x-chadash: {{ metaLine }}</template>
       </p>
-      <div v-if="isProtected" class="st-note sk-prot" role="note"><Glyph kind="lock" /><span>{{ protectedWords }}. You can read it and see what would change; Update Cha Dash, in Stacks, changes its image.</span></div>
+      <div v-if="isProtected" class="st-note sk-prot" role="note">
+        <Glyph kind="lock" />
+        <span
+          >{{ protectedWords }}. You can read it and see what would change. Update Cha Dash, in
+          <a :href="updatesPath" @click.prevent="navigate(updatesPath)">Settings → Updates</a>, changes its image.</span
+        >
+      </div>
       <div v-if="synced" class="st-note sk-synced" role="note"><Glyph kind="link" /><span>This stack follows git. {{ editWhere(synced) }}</span></div>
       <div v-if="detail && writers" class="st-note attn" role="note"><Glyph kind="attn" /><span>{{ writers }}</span></div>
-      <StackManage v-if="detail && !fresh" :detail="detail" :busy="running" />
       <div v-if="detail?.drift && !isProtected" class="st-note attn" role="note">
         <Glyph kind="attn" />
         <span>The file on disk was edited outside Cha Dash since its last commit. Accept those edits to make them the stack’s history, or deploying will refuse.</span>
-        <UiButton v-if="canUndoable" size="sm" :disabled="running" @click="acceptDrift">Accept edits made outside Cha Dash<span class="tier">T1</span></UiButton>
+        <UiButton v-if="canUndoable" size="sm" :aria-disabled="running ? 'true' : undefined" @click="acceptDrift">Accept edits made outside Cha Dash<span class="tier">T1</span></UiButton>
       </div>
+
+      <!-- services: what runs now -->
+      <section v-if="detail && !fresh" class="sk-block sk-services" :aria-labelledby="`${uid}-svc`">
+        <h4 :id="`${uid}-svc`" class="sk-sub">Services</h4>
+        <p v-if="!detail.services.length" class="st-meta">{{ neverDeployed ? 'Not deployed yet, so nothing runs.' : 'No containers for this stack right now.' }}</p>
+        <ul v-else class="st-list">
+          <li v-for="s in detail.services" :key="s.name" class="st-row sk-svc">
+            <Glyph :kind="serviceWords(s).glyph" />
+            <span>
+              <span class="t st-mono">{{ s.name }}</span>
+              <span class="m st-mono">{{ s.image }}</span>
+            </span>
+            <span class="end">{{ serviceWords(s).words }}<template v-if="s.restarts"> · restarted {{ s.restarts }}×</template></span>
+          </li>
+        </ul>
+      </section>
 
       <!-- a new stack's node and name -->
       <div v-if="fresh" class="sk-new">
-        <div v-if="!onlineNodes.length" class="st-note hatched" role="status"><Glyph kind="off" /><span>No node is online, so there’s nowhere to put a new stack right now.</span></div>
+        <div v-if="nodesStatus === 'loading'" class="st-skel" aria-busy="true" aria-label="Loading the nodes"><span class="skel"></span><span class="skel"></span></div>
+        <div v-else-if="nodesStatus === 'absent'" class="st-note hatched" role="status"><Glyph kind="off" /><span>This hub doesn’t serve stacks, so there’s nowhere to put a new one.</span></div>
+        <div v-else-if="nodesStatus === 'error'" class="st-note bad" role="alert">
+          <Glyph kind="down" /><span>{{ nodesError || 'The nodes couldn’t be loaded.' }} Without them there’s nowhere to put a new stack.</span>
+          <UiButton size="sm" @click="emit('retry')">Try again</UiButton>
+        </div>
+        <div v-else-if="!onlineNodes.length" class="st-note hatched" role="status"><Glyph kind="off" /><span>No node is online, so there’s nowhere to put a new stack right now.</span></div>
         <template v-else>
           <UiField label="Node" v-slot="{ control }">
             <select v-bind="control" v-model="newNode">
@@ -500,10 +856,9 @@ onBeforeUnmount(() => {
       <div class="sk-ed-head">
         <label :for="`${uid}-yaml`" class="sk-label">{{ fresh ? 'compose.yaml' : detail?.file || 'compose.yaml' }}</label>
         <span v-if="detail?.draft && !fresh" class="st-meta">
-          draft · revision {{ detail.draft.revision }} · saved by {{ detail.draft.updated_by }}<template v-if="sourceWords(detail.draft.source)"> · {{ sourceWords(detail.draft.source) }}</template> <span :title="absolute(detail.draft.updated_at)">{{ ago(detail.draft.updated_at, now) }}</span>
+          draft · revision {{ detail.draft.revision }} · {{ sourceWords(detail.draft.source) || `saved by ${detail.draft.updated_by}` }} <span :title="absolute(detail.draft.updated_at)">{{ ago(detail.draft.updated_at, now) }}</span>
         </span>
         <span v-else-if="!fresh" class="st-meta">no draft · showing the committed file</span>
-        <span v-if="dirty" class="chip">unsaved edits</span>
       </div>
       <UiCodeEditor
         :id="`${uid}-yaml`"
@@ -515,9 +870,7 @@ onBeforeUnmount(() => {
         :readonly="readOnly"
         :aria-invalid="counts.error ? true : undefined"
         :aria-describedby="`${uid}-sum`"
-        @keydown.esc="onEsc"
       />
-      <p v-if="escArmed" class="st-meta" role="status">Unsaved edits. Press Esc again to close Settings and lose them.</p>
 
       <!-- what the hub says about it -->
       <div class="sk-check">
@@ -535,34 +888,56 @@ onBeforeUnmount(() => {
         </ul>
       </div>
 
-      <div v-if="secrets.length" class="sk-secrets">
-        <h4 class="sk-sub">Secrets it references</h4>
+      <section v-if="secrets.length" class="sk-secrets" :aria-labelledby="`${uid}-sec-h`">
+        <h4 :id="`${uid}-sec-h`" class="sk-sub" tabindex="-1">Secrets it references</h4>
         <ul class="sk-chips" aria-label="Secrets the file references">
           <li v-for="s in secrets" :key="s.name" :class="['chip', { unset: !s.set }]">
             <Glyph :kind="s.set ? 'check' : 'attn'" /><span class="st-mono">{{ s.name }}</span> · {{ s.set ? 'set' : 'not set' }}
           </li>
         </ul>
-        <p v-if="unset.length" class="st-meta">
-          Set {{ unset.join(', ') }} in <a :href="stackPath()" @click.prevent="navigate(stackPath(), { replace: true })">Stack secrets</a> before deploying.
-        </p>
-      </div>
+        <template v-if="unset.length && !isProtected">
+          <p class="st-meta">
+            {{ andList(unset) }} {{ unset.length === 1 ? 'isn’t' : 'aren’t' }} set yet, so Deploy waits. Set {{ unset.length === 1 ? 'it' : 'each one' }} here: Cha Dash keeps
+            the value and never shows it again. Every secret is in
+            <a :href="secretsPath" @click.prevent="navigate(secretsPath)">Stack secrets</a>.
+          </p>
+          <ul class="sk-setlist" aria-label="Secrets to set">
+            <li v-for="n in unset" :key="n">
+              <UiButton :id="setId(n)" size="sm" :aria-expanded="setting === n ? 'true' : 'false'" :aria-controls="setting === n ? `${uid}-sf` : undefined" @click="openSet(n)"
+                >Set <span class="st-mono">{{ n }}</span></UiButton
+              >
+              <form v-if="setting === n" :id="`${uid}-sf`" class="sk-setform" novalidate :aria-label="`Set ${n}`" @submit.prevent="saveSecret(n)" @keydown.esc.prevent.stop="closeSet(n)">
+                <UiField :id="`${uid}-sv`" :label="`Value for ${n}`" :error="setError" v-slot="{ control }">
+                  <input v-bind="control" v-model="setValue" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
+                </UiField>
+                <span class="st-acts sk-setacts">
+                  <UiButton type="submit" variant="primary" size="sm" :aria-disabled="setSaving ? 'true' : undefined" :aria-busy="setSaving || undefined">{{ setSaving ? 'Saving…' : 'Save' }}</UiButton>
+                  <UiButton size="sm" variant="ghost" @click="closeSet(n)">Cancel</UiButton>
+                </span>
+              </form>
+            </li>
+          </ul>
+        </template>
+      </section>
 
       <div v-if="validation?.plan" class="sk-plan">
         <h4 class="sk-sub">What deploying does</h4>
-        <table class="sk-table">
-          <caption class="sr">The plan per service</caption>
-          <thead>
-            <tr><th scope="col">Service</th><th scope="col">Change</th><th scope="col">Image</th><th scope="col">Why</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="s in validation.plan.services" :key="s.name" :class="s.action">
-              <th scope="row" class="st-mono">{{ s.name }}</th>
-              <td>{{ PLAN_WORDS[s.action] ?? s.action }}<template v-if="s.pull"> · pull</template></td>
-              <td class="st-mono">{{ s.image ?? '' }}</td>
-              <td>{{ s.reason ?? '' }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="st-scroll" tabindex="0" role="group" aria-label="What deploying does, per service">
+          <table class="sk-table">
+            <caption class="sr">The plan per service</caption>
+            <thead>
+              <tr><th scope="col">Service</th><th scope="col">Change</th><th scope="col">Image</th><th scope="col">Why</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="s in validation.plan.services" :key="s.name" :class="s.action">
+                <th scope="row" class="st-mono">{{ s.name }}</th>
+                <td>{{ PLAN_WORDS[s.action] ?? s.action }}<template v-if="s.pull"> · pull</template></td>
+                <td class="st-mono">{{ s.image ?? '' }}</td>
+                <td>{{ s.reason ?? '' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p class="st-meta">{{ downtime }}</p>
       </div>
 
@@ -572,33 +947,44 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- save, discard, deploy -->
-      <div v-if="conflict !== undefined" class="st-note attn" role="alert">
+      <div v-if="conflict !== undefined" class="st-note attn sk-conflict" role="alert">
         <Glyph kind="attn" />
-        <span>Someone saved this draft since you opened it (now revision {{ conflict }}). Load theirs, or save yours over it.</span>
-        <UiButton size="sm" @click="loadTheirs">Load theirs</UiButton>
-        <UiButton size="sm" :disabled="saving" @click="save(conflict)">Save mine anyway</UiButton>
+        <span>{{ conflictWords }}</span>
+        <span class="st-acts sk-note-acts">
+          <UiButton size="sm" @click="loadTheirs">Load theirs (drops your edits)</UiButton>
+          <UiButton size="sm" :aria-disabled="saving ? 'true' : undefined" @click="!saving && save(conflict)">Save mine over theirs</UiButton>
+        </span>
+      </div>
+      <div v-if="mine !== undefined" class="st-note sk-mine" role="status">
+        <Glyph kind="off" />
+        <span>This is {{ theirs?.by ? `${theirs.by}’s` : 'their' }} draft. Your edits aren’t in the editor now, but they’re kept until you choose.</span>
+        <span class="st-acts sk-note-acts">
+          <UiButton size="sm" @click="putMineBack">Put mine back</UiButton>
+          <UiButton size="sm" variant="ghost" @click="mine = undefined">Keep theirs</UiButton>
+        </span>
       </div>
       <p v-if="saveError" class="err" role="alert">{{ saveError }}</p>
-      <div v-if="confirmDiscard" class="st-confirm" role="group" aria-label="Discard the draft?">
-        <span>Discard the draft? The saved edits go; the committed file stays as it is.</span>
-        <UiButton variant="danger-solid" size="sm" :disabled="saving" @click="discard">Discard draft</UiButton>
-        <UiButton size="sm" @click="confirmDiscard = false">Keep it</UiButton>
+      <div v-if="confirmDiscard" class="st-confirm" role="group" :aria-label="neverDeployed ? `Delete the new stack ${name}?` : 'Discard the draft?'">
+        <span v-if="neverDeployed">Delete the new stack {{ name }}? It has never been deployed, so nothing else is kept.</span>
+        <span v-else>Discard the draft? The saved edits go; the committed file stays as it is.</span>
+        <UiButton variant="danger-solid" size="sm" :aria-disabled="saving ? 'true' : undefined" :aria-busy="saving || undefined" @click="discard">{{ neverDeployed ? 'Delete stack' : 'Discard draft' }}</UiButton>
+        <UiButton :id="`${uid}-keep`" size="sm" @click="keepDraft">Keep it</UiButton>
       </div>
 
       <div v-if="!isProtected" class="st-acts sk-acts">
-        <UiButton v-if="!synced" :disabled="saving || (fresh ? !where || !onlineNodes.length : !dirty)" :aria-busy="saving || undefined" @click="save()">
+        <UiButton v-if="!synced" :id="`${uid}-save`" :aria-disabled="saveBlocked ? 'true' : undefined" :aria-busy="saving || undefined" @click="onSaveDraft">
           {{ saving ? 'Saving…' : 'Save draft' }}
         </UiButton>
-        <UiButton v-if="!fresh && detail?.draft && !confirmDiscard && !synced" variant="ghost" :disabled="saving" @click="confirmDiscard = true">Discard draft</UiButton>
+        <UiButton v-if="!fresh && detail?.draft && !confirmDiscard && !synced" :id="`${uid}-discard`" variant="ghost" :aria-disabled="saving ? 'true' : undefined" @click="!saving && askDiscard()">Discard draft</UiButton>
         <template v-if="!fresh && canHold">
-          <UiButton variant="primary" class="sk-deploy" :aria-disabled="deployBlock ? 'true' : undefined" :aria-describedby="deployBlock ? `${uid}-why` : undefined" @click="deploy">
+          <UiButton :id="`${uid}-deploy`" variant="primary" class="sk-deploy" :aria-disabled="deployBlock ? 'true' : undefined" :aria-describedby="deployBlock ? `${uid}-why` : undefined" @click="deploy">
             Deploy<span class="tier">T2</span>
           </UiButton>
           <span v-if="deployBlock" :id="`${uid}-why`" class="st-meta sk-why">{{ deployBlock }}</span>
         </template>
       </div>
       <p v-else-if="!fresh && canHold" class="st-acts sk-acts">
-        <UiButton variant="primary" class="sk-deploy" aria-disabled="true" :aria-describedby="`${uid}-why`">Deploy<span class="tier">T2</span></UiButton>
+        <UiButton :id="`${uid}-deploy`" variant="primary" class="sk-deploy" aria-disabled="true" :aria-describedby="`${uid}-why`">Deploy<span class="tier">T2</span></UiButton>
         <span :id="`${uid}-why`" class="st-meta sk-why">{{ deployBlock }}</span>
       </p>
 
@@ -618,48 +1004,67 @@ onBeforeUnmount(() => {
             <b>{{ outcome.headline }}</b>
           </div>
           <p v-if="outcome.message" class="sk-task-m">{{ outcome.message }}</p>
+          <p v-if="nextWords" class="sk-task-m sk-next">{{ nextWords }}</p>
         </template>
         <pre v-if="task.log?.length" class="sk-log" tabindex="0">{{ task.log.slice(-12).join('\n') }}</pre>
-        <UiButton v-if="!running" variant="ghost" size="sm" @click="dismiss">Dismiss</UiButton>
+        <div v-if="!running" class="st-acts sk-task-acts">
+          <UiButton
+            v-if="goodBefore && canRollBack"
+            size="sm"
+            :aria-disabled="rollbackBlock ? 'true' : undefined"
+            :aria-describedby="rollbackBlock ? `${uid}-tkwhy` : undefined"
+            @click="reviewRollback(goodBefore)"
+          >
+            Roll back to {{ goodBefore.short }}<span class="tier">T2</span>
+          </UiButton>
+          <UiButton v-if="outcome && outcome.tone !== 'ok' && logsShown" size="sm" @click="followLogs">Follow the logs</UiButton>
+          <UiButton v-if="outcome && outcome.tone !== 'ok' && (outcome.code === 'drift' || detail?.drift) && canUndoable && !isProtected" size="sm" @click="acceptDrift">
+            Accept edits made outside Cha Dash<span class="tier">T1</span>
+          </UiButton>
+          <UiButton variant="ghost" size="sm" @click="dismiss">Dismiss</UiButton>
+        </div>
+        <p v-if="!running && goodBefore && canRollBack && rollbackBlock" :id="`${uid}-tkwhy`" class="st-meta sk-why">{{ rollbackBlock }}</p>
       </div>
 
-      <!-- services -->
-      <section v-if="detail && !fresh" class="sk-block" :aria-labelledby="`${uid}-svc`">
-        <h4 :id="`${uid}-svc`" class="sk-sub">Services</h4>
-        <p v-if="!detail.services.length" class="st-meta">No containers for this stack right now.</p>
-        <ul v-else class="st-list">
-          <li v-for="s in detail.services" :key="s.name" class="st-row sk-svc">
-            <Glyph :kind="serviceWords(s).glyph" />
-            <span>
-              <span class="t st-mono">{{ s.name }}</span>
-              <span class="m st-mono">{{ s.image }}</span>
-            </span>
-            <span class="end">{{ serviceWords(s).words }}<template v-if="s.restarts"> · restarted {{ s.restarts }}×</template></span>
-          </li>
-        </ul>
+      <!-- the stack's lifecycle: everyday actions as buttons, rare and destructive ones in its menu -->
+      <section v-if="detail && !fresh && detail.managed && !detail.protected && canUndoable" class="sk-block sk-manage" :aria-labelledby="`${uid}-mng`">
+        <h4 :id="`${uid}-mng`" class="sk-sub">Manage</h4>
+        <StackManage :detail="detail" :busy="running" :unsaved="dirty" :refuses="detail.refuses" />
       </section>
 
       <!-- logs: managed stacks, Operator and up -->
-      <StackLogs v-if="detail && !fresh && detail.managed && ui.can.value.readData" :node="detail.node" :stack="detail.name" />
+      <StackLogs v-if="detail && logsShown" ref="logs" :node="detail.node" :stack="detail.name" />
 
       <!-- history -->
       <section v-if="detail && !fresh" class="sk-block" :aria-labelledby="`${uid}-hist`">
         <h4 :id="`${uid}-hist`" class="sk-sub">History</h4>
         <p v-if="!detail.history.length" class="st-meta">Nothing deployed yet. The first deploy starts the history.</p>
-        <ol v-else class="st-list sk-hist">
-          <li v-for="(h, i) in detail.history" :key="h.commit" :class="['st-row', 'sk-h', h.kind]">
-            <span :class="['sk-kind', h.kind]"><Glyph :kind="(KIND_WORDS[h.kind] ?? KIND_WORDS.other).glyph" />{{ (KIND_WORDS[h.kind] ?? KIND_WORDS.other).label }}</span>
-            <span>
-              <span class="t">{{ h.subject }}</span>
-              <span class="m"><span class="st-mono">{{ h.short }}</span> · {{ h.author }} · <span :title="absolute(h.at)">{{ ago(h.at, now) }}</span><template v-if="i === 0"> · current</template></span>
-            </span>
-            <span class="end">
-              <UiButton v-if="i > 0 && canHold && !isProtected" variant="ghost" size="sm" :disabled="running || detail.drift" :aria-label="`Roll back to ${h.short}: ${h.subject}`" @click="rollback(h)">
-                Roll back to this<span class="tier">T2</span>
-              </UiButton>
-            </span>
-          </li>
-        </ol>
+        <template v-else>
+          <p v-if="rollbackBlock && detail.history.length > 1 && canRollBack" :id="`${uid}-rbwhy`" class="st-meta sk-why"><Glyph kind="attn" />{{ rollbackBlock }}</p>
+          <ol class="st-list sk-hist">
+            <li v-for="(h, i) in detail.history" :key="h.commit" :class="['st-row', 'sk-h', h.kind]">
+              <span :class="['sk-kind', h.kind]"><Glyph :kind="(KIND_WORDS[h.kind] ?? KIND_WORDS.other).glyph" />{{ (KIND_WORDS[h.kind] ?? KIND_WORDS.other).label }}</span>
+              <span>
+                <span class="t">{{ h.subject }}</span>
+                <span class="m"><span class="st-mono">{{ h.short }}</span> · {{ h.author }} · <span :title="absolute(h.at)">{{ ago(h.at, now) }}</span><template v-if="i === 0"> · current</template></span>
+              </span>
+              <span class="end">
+                <UiButton
+                  v-if="i > 0 && canRollBack"
+                  variant="ghost"
+                  size="sm"
+                  :aria-disabled="rollbackBlock ? 'true' : undefined"
+                  :aria-describedby="rollbackBlock ? `${uid}-rbwhy` : undefined"
+                  :aria-label="`Roll back to this: ${h.short}, ${h.subject}`"
+                  aria-haspopup="dialog"
+                  @click="reviewRollback(h)"
+                >
+                  Roll back to this<span class="tier">T2</span>
+                </UiButton>
+              </span>
+            </li>
+          </ol>
+        </template>
       </section>
 
       <StackSync
@@ -669,21 +1074,89 @@ onBeforeUnmount(() => {
         :protected="isProtected"
         :protected-reason="detail.protected_reason ?? ''"
         :secret-names="detail.secrets.map((s) => s.name)"
+        :replaces="followReplaces"
         @changed="onSyncChanged"
       />
     </template>
+
+    <!-- Roll back to this: what that version changes, before the hold -->
+    <UiDialog v-if="review" size="lg" class="sk-rb" :title="`Roll back ${name} to ${review.h.short}?`" close-label="Cancel" @close="closeReview">
+      <p class="st-lede">
+        {{ review.h.subject }} · {{ review.h.author }} · <span :title="absolute(review.h.at)">{{ ago(review.h.at, now) }}</span>. Rolling back restores that version’s file as a new
+        commit, pinned to the images it last ran.
+      </p>
+      <div v-if="review.state === 'loading'" class="st-meta" role="status"><Glyph kind="prog" /> Reading what that version changes…</div>
+      <div v-else-if="review.state === 'error'" class="st-note attn" role="alert"><Glyph kind="attn" /><span>{{ review.error }} You can still roll back; the next step lists what it does.</span></div>
+      <template v-else-if="review.v">
+        <div v-if="reviewUnset.length" class="st-note attn" role="note">
+          <Glyph kind="attn" /><span>That version references {{ andList(reviewUnset) }}, which {{ reviewUnset.length === 1 ? 'isn’t' : 'aren’t' }} set. Rolling back fails until {{ reviewUnset.length === 1 ? 'it is' : 'they are' }}.</span>
+        </div>
+        <template v-if="reviewChanges">
+          <h3 class="sk-sub">Changes from the committed file to {{ review.h.short }}</h3>
+          <pre class="sk-diff" tabindex="0" :aria-label="`Changes from the committed file to ${review.h.short}`"><span v-for="(d, i) in review.v.diff" :key="i" :class="['dl', d.op === '+' ? 'add' : d.op === '-' ? 'del' : d.op === '…' ? 'fold' : 'eq']"><span v-if="d.op === '+'" class="sr">added: </span><span v-else-if="d.op === '-'" class="sr">removed: </span><span aria-hidden="true">{{ d.op === '…' ? '⋯' : d.op }} </span>{{ d.text }}</span></pre>
+        </template>
+        <p v-else class="st-meta">Its file is the same as the committed one: rolling back puts back the images it last ran.</p>
+        <template v-if="review.v.plan">
+          <h3 class="sk-sub">What it does per service</h3>
+          <div class="st-scroll" tabindex="0" role="group" aria-label="What rolling back does, per service">
+            <table class="sk-table">
+              <caption class="sr">The rollback per service</caption>
+              <thead>
+                <tr><th scope="col">Service</th><th scope="col">Change</th><th scope="col">Why</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="s in review.v.plan.services" :key="s.name" :class="s.action">
+                  <th scope="row" class="st-mono">{{ s.name }}</th>
+                  <td>{{ PLAN_WORDS[s.action] ?? s.action }}</td>
+                  <td>{{ s.reason ?? '' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+      </template>
+      <template #foot>
+        <UiButton @click="closeReview">Cancel</UiButton>
+        <UiButton variant="primary" :aria-disabled="review.state === 'loading' ? 'true' : undefined" @click="review.state !== 'loading' && confirmRollback()">
+          Roll back to {{ review.h.short }}<span class="tier">T2</span>
+        </UiButton>
+      </template>
+    </UiDialog>
   </section>
 </template>
 
 <style>
+.ske-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+.ske-title {
+  font: var(--weight-medium) var(--type-title) / 1.2 var(--font-ui);
+  letter-spacing: -0.006em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ske-title:focus {
+  outline: none;
+}
+.ske-title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
 .sk-on {
-  font-weight: var(--weight-regular);
+  font: var(--weight-regular) var(--type-body) / 1.2 var(--font-ui);
   color: var(--text-3);
   text-transform: none;
   letter-spacing: 0;
 }
 .sk-path {
   overflow-wrap: anywhere;
+}
+.sk-services {
+  margin-top: 0;
 }
 .sk-new {
   display: grid;
@@ -729,14 +1202,20 @@ onBeforeUnmount(() => {
 .sk-msg {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   font-size: var(--type-small);
   line-height: 1.45;
   color: var(--text);
 }
+/* 24 px at least, so a tap on one line number doesn't land on the next (WCAG 2.5.8). */
 .sk-line {
-  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 6px;
   border: var(--hairline) solid var(--line-2);
   border-radius: var(--radius-xs);
   background: none;
@@ -746,7 +1225,17 @@ onBeforeUnmount(() => {
 .sk-line:hover {
   color: var(--text);
 }
-.sk-chips {
+.sk-secrets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sk-secrets .st-meta {
+  margin: 0;
+  line-height: 1.45;
+}
+.sk-chips,
+.sk-setlist {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -754,8 +1243,32 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 6px;
 }
+.sk-setlist {
+  flex-direction: column;
+  align-items: flex-start;
+}
 .sk-chips .chip.unset {
   border-color: color-mix(in oklch, var(--attention) 55%, var(--line-2));
+}
+.sk-setform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.sk-setform .field {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+.sk-setacts,
+.sk-note-acts {
+  margin: 0;
+}
+.sk-plan,
+.sk-diffwrap {
+  min-width: 0;
+  max-width: 100%;
 }
 .sk-table {
   width: 100%;
@@ -786,6 +1299,7 @@ onBeforeUnmount(() => {
 .sk-diff,
 .sk-log {
   margin: 0;
+  max-width: 100%;
   max-height: 22rem;
   overflow: auto;
   padding: 8px 0;
@@ -796,6 +1310,8 @@ onBeforeUnmount(() => {
 }
 .sk-diff .dl {
   display: block;
+  width: max-content;
+  min-width: 100%;
   padding-inline: 10px;
   white-space: pre;
 }
@@ -821,6 +1337,12 @@ onBeforeUnmount(() => {
 }
 .sk-why {
   flex: 1 1 16rem;
+}
+p.sk-why {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
 }
 .sk-task {
   display: flex;
@@ -853,6 +1375,12 @@ onBeforeUnmount(() => {
 .sk-task-m {
   color: var(--text-2);
   line-height: 1.45;
+}
+.sk-next {
+  color: var(--text);
+}
+.sk-task-acts {
+  margin: 0;
 }
 .sk-bar {
   align-self: stretch;
@@ -890,6 +1418,14 @@ onBeforeUnmount(() => {
 }
 .sk-hist {
   padding: 0;
+}
+.sk-rb .st-lede,
+.sk-rb .st-note,
+.sk-rb > .dlg-body > .st-meta {
+  margin: 0 0 var(--space-3);
+}
+.sk-rb .sk-sub {
+  margin: var(--space-3) 0 var(--space-2);
 }
 @media (max-width: 719px) {
   .sk-h {

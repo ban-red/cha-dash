@@ -12,6 +12,14 @@
  *
  * Its own chunk, loaded the first time Settings opens. Data sits on a solid
  * surface; glass stays on the page's chrome.
+ *
+ * It is aria-modal and keeps Tab inside, so the toasts move in while it's
+ * open (`<Toasts inside />` at the end of the panel): an Undo is announced
+ * and reachable by Tab, or by Alt+N (components/Toasts.vue).
+ *
+ * Every way out goes through the router (Esc, the scrim and the × go back;
+ * the nav and the command bar navigate), so unsaved edits on a pane
+ * (lib/leave.ts) ask before Settings closes or changes pane.
  */
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import IntegrationsPane from './IntegrationsPane.vue';
@@ -22,6 +30,7 @@ import { layerAbove, trapTab } from '../lib/trap';
 import { GROUPS, PANES as INFO, paneMatches } from '../model/settingsNav';
 import { useUi } from '../stores/ui';
 import UiCloseButton from '../ui/CloseButton.vue';
+import Toasts from '../components/Toasts.vue';
 import '../styles/panes.css';
 
 // Rarely opened: each its own chunk, loaded with the pane.
@@ -102,7 +111,7 @@ function onKey(e: KeyboardEvent): void {
   // step-up or any other modal <dialog>) handles its own keys.
   if (layerAbove(ui.state) || document.querySelector('.layer-palette, .layer:not(.inert) .inbox')) return;
   if (e.key === 'Tab') {
-    // aria-modal: Tab stays in the sheet, not on the task strip or toasts behind it.
+    // aria-modal: Tab stays in the sheet (its toasts included), not on the task strip behind it.
     trapTab(e, panel.value);
     return;
   }
@@ -186,6 +195,7 @@ onBeforeUnmount(() => {
             <AccountPane v-else />
           </div>
         </div>
+        <Toasts inside />
       </section>
     </div>
   </Teleport>

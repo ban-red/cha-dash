@@ -1,25 +1,32 @@
 /**
- * Git sync and deploy webhooks (v0.3, ADR-0021): the hub's routes and the
- * words the Follow git form and the webhooks list use.
+ * Follow git and deploy webhooks (v0.3, ADR-0021): the hub's routes and the
+ * words the Follow git form and the webhooks list use. The UI calls the
+ * feature "Follow git" everywhere; "sync" is only the code's and the API's
+ * name for one stack's follow.
  *
  *   GET    /api/stacks/{node}/{stack}/sync          {sync: SyncView | null}
  *   PUT    /api/stacks/{node}/{stack}/sync          follow, or change (step-up when mode becomes deploy, the URL changes, taking over,
  *                                                   or, while it deploys on push, a new branch, path, credential or allowed secret)
  *   DELETE /api/stacks/{node}/{stack}/sync          unfollow; files and history stay
- *   POST   /api/stacks/{node}/{stack}/sync/check    {url?, branch?, auth?} → {sha, host_key}: reach the remote, fetch nothing
+ *   POST   /api/stacks/{node}/{stack}/sync/check    {url?, branch?, path?, auth?} → {sha, branch, host_key, path?}: the branch's tip, and,
+ *                                                   given a path, that the file is there (404 no_branch or no_file when not)
  *   POST   /api/stacks/{node}/{stack}/sync/now      check now → 202
  *   POST   /api/stacks/{node}/{stack}/sync/resume   resume a held or paused sync
  *   GET    /api/stacks/hooks                        hooks, never their secret
- *   POST   /api/stacks/hooks                        {url, branch, sender, deploy_on_push?} → {hook, secret, switched, not_switched}: the secret, once;
+ *   POST   /api/stacks/hooks                        {url, branch, sender, deploy_on_push?, only?} → {hook, secret, switched, not_switched}: the secret, once;
  *                                                   deploy on push switches only the caller's own syncs
  *   POST   /api/stacks/hooks/{id}/rotate            → {hook, secret}: the old secret stops working at once
  *   DELETE /api/stacks/hooks/{id}
+ *
+ * There is no route that lists every follow, so `listFollows` reads each
+ * managed stack's (best effort) to tell which stacks a webhook would reach.
  *
  * Credentials are write-only: an omitted secret keeps the saved one. Only the
  * Stacks chunk imports this file.
  */
 import { api } from '../lib/api';
 import type { GlyphKind } from '../ui/marks/Glyph.vue';
+import { listStacks } from './stacks';
 
 export type AuthKind = 'none' | 'https' | 'ssh';
 export type SyncMode = 'ask' | 'deploy';
@@ -66,12 +73,19 @@ export interface SyncRequest {
 export interface CheckRequest {
   url?: string;
   branch?: string;
+  /** The compose file to look for at the tip. */
+  path?: string;
   auth?: { kind: AuthKind; username?: string; secret?: string };
 }
 
 export interface CheckResult {
+  /** The branch's tip; empty when the hub didn't name one. */
   sha: string;
   host_key: string | null;
+  /** The branch the hub says it checked, when it says so. */
+  branch: string | null;
+  /** Whether the compose file is at that commit, when the hub looked (it answers 404 no_file when it isn't). */
+  file: { path: string; found: boolean } | null;
 }
 
 export interface HookView {
@@ -111,9 +125,35 @@ export async function putSync(node: string, stack: string, req: SyncRequest): Pr
 
 export const deleteSync = (node: string, stack: string) => api(seg(node, stack), { method: 'DELETE' });
 
+/** What a check's answer may carry: older hubs send only sha and host_key; newer ones add branch, and path when the file is there. */
+interface CheckAnswer {
+  sha?: string;
+  host_key?: string | null;
+  branch?: string;
+  path?: string;
+  path_found?: boolean;
+  file?: { path?: string; found?: boolean; exists?: boolean } | null;
+}
+
 export async function checkSync(node: string, stack: string, req: CheckRequest): Promise<CheckResult> {
-  const res = await api<CheckResult>(`${seg(node, stack)}/check`, { method: 'POST', body: req });
-  return { sha: res?.sha ?? '', host_key: res?.host_key ?? null };
+  const res = await api<CheckAnswer>(`${seg(node, stack)}/check`, { method: 'POST', body: req });
+  return checkResult(res);
+}
+
+/** A check's answer in one shape, whichever the hub sent. */
+export function checkResult(res: CheckAnswer | null | undefined): CheckResult {
+  const sha = typeof res?.sha === 'string' ? res.sha : '';
+  const branch = typeof res?.branch === 'string' && res.branch ? res.branch : null;
+  let file: CheckResult['file'] = null;
+  if (res?.file && typeof res.file === 'object') {
+    const found = res.file.found ?? res.file.exists;
+    if (typeof found === 'boolean') file = { path: res.file.path ?? res.path ?? '', found };
+  } else if (typeof res?.path_found === 'boolean') {
+    file = { path: res.path ?? '', found: res.path_found };
+  } else if (typeof res?.path === 'string' && res.path) {
+    file = { path: res.path, found: true };
+  }
+  return { sha, host_key: res?.host_key || null, branch, file };
 }
 
 export const syncNow = (node: string, stack: string) => api(`${seg(node, stack)}/now`, { method: 'POST', body: {} });
@@ -128,7 +168,14 @@ export async function listHooks(): Promise<HookView[]> {
   return (res?.hooks ?? []).map((h) => ({ ...h, syncs: h.syncs ?? [] }));
 }
 
-export async function createHook(req: { url: string; branch: string; sender: HookSender; deploy_on_push?: boolean }): Promise<HookCreated> {
+export async function createHook(req: {
+  url: string;
+  branch: string;
+  sender: HookSender;
+  deploy_on_push?: boolean;
+  /** With deploy_on_push: switch only these of your stacks (absent: all of them). */
+  only?: { node: string; stack: string }[];
+}): Promise<HookCreated> {
   return api<HookCreated>('/api/stacks/hooks', { method: 'POST', body: req });
 }
 
@@ -185,3 +232,87 @@ export const SENDERS: { id: HookSender; label: string; where: string }[] = [
 ];
 
 export const senderLabel = (id: HookSender) => SENDERS.find((s) => s.id === id)?.label ?? id;
+
+// ── which stacks follow a remote and branch ──
+
+const DEFAULT_PORTS: Record<string, string> = { http: '80', https: '443', ssh: '22' };
+
+/**
+ * A remote as the hub compares it (remoteurl.go normalizeURL): the scheme
+ * and host in lower case, no default port, no user, no trailing / or .git.
+ */
+export function normalizeRemote(raw: string): string {
+  const t = raw.trim();
+  const m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i.exec(t);
+  if (!m || !m[2]) return t.toLowerCase();
+  const scheme = m[1]!.toLowerCase();
+  let hostport = m[2]!.replace(/^.*@/, '');
+  let port = '';
+  const v6 = /^\[([^\]]*)\](?::(\d*))?$/.exec(hostport);
+  let host: string;
+  if (v6) {
+    host = `[${v6[1]!.toLowerCase()}]`;
+    port = v6[2] ?? '';
+  } else {
+    const i = hostport.lastIndexOf(':');
+    if (i >= 0) {
+      port = hostport.slice(i + 1);
+      hostport = hostport.slice(0, i);
+    }
+    host = hostport.toLowerCase();
+  }
+  if (!host) return t.toLowerCase();
+  if (port && port !== DEFAULT_PORTS[scheme]) host = `${host}:${port}`;
+  let p = m[3] ?? '';
+  for (;;) {
+    const q = p.replace(/\/$/, '').replace(/\.git$/, '');
+    if (q === p) break;
+    p = q;
+  }
+  return `${scheme}://${host}${p}`;
+}
+
+/** One stack's follow, with its node's name. */
+export type Follow = SyncView & { node_name: string };
+
+/**
+ * Every stack's follow the hub could read: it lists the managed stacks and
+ * reads each one's. A node that is offline, or a stack that can't be read,
+ * just leaves its follow out, and `complete` says so.
+ */
+export async function listFollows(): Promise<{ follows: Follow[]; complete: boolean }> {
+  const nodes = await listStacks();
+  let complete = nodes.every((n) => n.online);
+  const reads = nodes
+    .filter((n) => n.online)
+    .flatMap((n) =>
+      n.stacks.map(async (st) => {
+        try {
+          const y = await getSync(n.node, st.name);
+          return y ? ({ ...y, node: y.node || n.node, stack: y.stack || st.name, node_name: n.name || n.node } as Follow) : null;
+        } catch {
+          complete = false;
+          return null;
+        }
+      }),
+    );
+  const follows = (await Promise.all(reads)).filter((y): y is Follow => !!y);
+  follows.sort((a, b) => a.node_name.localeCompare(b.node_name) || a.stack.localeCompare(b.stack));
+  return { follows, complete };
+}
+
+/** The follows on this remote and branch, as a webhook for them would reach. */
+export function followsOf(follows: Follow[], url: string, branch: string): Follow[] {
+  const u = normalizeRemote(url);
+  const b = branch.trim();
+  return follows.filter((y) => y.branch === b && normalizeRemote(y.url) === u);
+}
+
+/** "a", "a and b", "a, b and c". */
+export function andList(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/** "media on jupiter". */
+export const stackOn = (s: { stack: string; node: string; node_name?: string | undefined }) => `${s.stack} on ${s.node_name || s.node}`;

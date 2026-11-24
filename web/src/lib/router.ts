@@ -38,11 +38,18 @@
  * Settings is a layer over the front page, not a separate app, so the board,
  * the realtime socket and the Inbox stay put underneath it.
  *
+ * Unsaved edits (lib/leave.ts) ask before any way out: `navigate()` to
+ * another path (a query or hash change on the same path isn't leaving),
+ * `back()`, and the browser's Back and Forward, which the router undoes
+ * while it asks. `{ force: true }` skips the question, for a caller that
+ * has just saved or asked itself.
+ *
  *   /print/{board}                     the board at the ink level (absolute times), no chrome; prints, then goes back
  *   /display/{board}#cdc_…             a wall display (views/DisplayPage.vue): no session, no chrome.
  *                                      The secret in the fragment is claimed once, then dropped.
  */
 import { computed, shallowRef } from 'vue';
+import { askLeave, leaveBlocked } from './leave';
 
 export interface Route {
   path: string;
@@ -85,6 +92,16 @@ function read(): Route {
 
 export const route = shallowRef<Route>(read());
 
+const depthOf = (state: unknown): number => (state as { depth?: number } | null)?.depth ?? 0;
+
+/** The entry on screen: where popstate's undo goes back to. */
+let shownDepth = typeof history === 'undefined' ? 0 : depthOf(history.state);
+
+function show(): void {
+  route.value = read();
+  shownDepth = typeof history === 'undefined' ? 0 : depthOf(history.state);
+}
+
 /** What the route asks the shell to show. Unknown paths are the front page. */
 export function resolve(r: Route): View {
   let parts: string[];
@@ -111,24 +128,73 @@ export function resolve(r: Route): View {
 
 export const view = computed(() => resolve(route.value));
 
-/** Go to a same-origin path. Pushed entries are marked, so `back()` knows it stays in the app. */
-export function navigate(to: string, opts: { replace?: boolean } = {}): void {
+/**
+ * Go to a same-origin path. Pushed entries are marked, so `back()` knows it
+ * stays in the app. Leaving the path with unsaved edits asks first, unless
+ * `force`.
+ */
+export function navigate(to: string, opts: { replace?: boolean; force?: true } = {}): void {
   if (typeof location === 'undefined') return;
   const url = new URL(to, location.href);
   if (url.origin !== location.origin) return;
+  if (!opts.force && url.pathname !== location.pathname && leaveBlocked()) {
+    void askLeave().then((go) => go && navigate(to, { ...opts, force: true }));
+    return;
+  }
   const next = url.pathname + url.search + url.hash;
   if (next !== location.pathname + location.search + location.hash) {
-    const depth = ((history.state as { depth?: number } | null)?.depth ?? 0) + (opts.replace ? 0 : 1);
+    const depth = depthOf(history.state) + (opts.replace ? 0 : 1);
     history[opts.replace ? 'replaceState' : 'pushState']({ depth }, '', next);
   }
-  route.value = read();
+  show();
 }
 
-/** Step back inside the app, or go to `fallback` when this entry was the first one. */
-export function back(fallback = '/'): void {
-  const depth = (history.state as { depth?: number } | null)?.depth ?? 0;
-  if (depth > 0) history.back();
-  else navigate(fallback, { replace: true });
+/** Popstate events the router caused itself: its own undo, and a Back or Forward already allowed. */
+let undoing = 0;
+let allowed = 0;
+
+/**
+ * Step back inside the app, or go to `fallback` when this entry was the
+ * first one. With unsaved edits it asks first, unless `force`.
+ */
+export function back(fallback = '/', opts: { force?: true } = {}): void {
+  if (!opts.force && leaveBlocked()) {
+    void askLeave().then((go) => go && back(fallback, { force: true }));
+    return;
+  }
+  if (depthOf(history.state) > 0) {
+    allowed++;
+    history.back();
+  } else navigate(fallback, { replace: true, force: true });
+}
+
+/**
+ * The browser's Back or Forward. With unsaved edits the entry on screen is
+ * put back first (history.go the other way), then the question opens; Leave
+ * or Save takes the same step again.
+ */
+function onPopState(): void {
+  if (undoing) {
+    undoing--;
+    return;
+  }
+  if (allowed) {
+    allowed--;
+    show();
+    return;
+  }
+  const steps = depthOf(history.state) - shownDepth;
+  if (steps !== 0 && leaveBlocked()) {
+    undoing++;
+    history.go(-steps);
+    void askLeave().then((go) => {
+      if (!go) return;
+      allowed++;
+      history.go(steps);
+    });
+    return;
+  }
+  show();
 }
 
 /** Path for a settings pane (or an instance in it). */
@@ -203,13 +269,13 @@ let started = false;
 export function startRouter(): void {
   if (started || typeof window === 'undefined') return;
   started = true;
-  window.addEventListener('popstate', () => (route.value = read()));
+  window.addEventListener('popstate', onPopState);
   if (route.value.path === '/settings' || route.value.path === '/settings/') navigate('/settings/integrations', { replace: true });
 }
 
 /** For tests: re-read the location. */
 export function syncRoute(): void {
-  route.value = read();
+  show();
 }
 
 /** A board's print page: /print/<board>. */

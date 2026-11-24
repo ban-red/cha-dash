@@ -19,6 +19,8 @@ const ALLOWED: Record<string, readonly string[]> = {
 const RULES: { name: string; re: RegExp; use: string }[] = [
   { name: 'button', re: /<(button|a)\b[^>]*\sclass="btn\b/, use: 'UiButton' },
   { name: 'button', re: /:class="\[\s*'btn'/, use: 'UiButton' },
+  // On a component (UiMenu, UiField…) the classes fall through to its element: use its variant prop instead.
+  { name: 'button', re: /<[A-Z][\w-]*\b[^>]*\sclass="btn\b/, use: 'the component\'s variant prop (UiMenu variant="ghost")' },
   { name: 'close', re: /<button\b[^>]*\sclass="x"/, use: 'UiCloseButton' },
   { name: 'field', re: /<(div|label)\b[^>]*\sclass="field\b/, use: 'UiField' },
   { name: 'dialog', re: /<dialog\b/, use: 'UiDialog' },

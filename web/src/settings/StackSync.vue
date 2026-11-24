@@ -10,21 +10,32 @@
  * a Test, so a fetch never talks to a host the admin didn't confirm.
  *
  * Making deploy on push, changing the URL, and taking over someone else's
- * sync need a step-up: `ui.withStepUp` asks and tries once more.
+ * follow need a step-up: `ui.withStepUp` asks and tries once more. Saving or
+ * resuming another admin's follow makes you its owner, so the form says so
+ * first and the step-up names it as a takeover. Starting to follow while the
+ * editor has unsaved edits or a draft from the web (`replaces`) says first
+ * that git's file replaces them, and the button says so too.
+ *
+ * Without a webhook, the section offers to make one for this remote and
+ * branch, so nobody types them twice; Deploy webhooks manages it after.
  */
-import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import Glyph from '../ui/marks/Glyph.vue';
 import { ago, absolute } from '../lib/format';
 import { hubWords } from '../lib/actions';
 import { focusFirst } from '../lib/focus';
 import { StepUpCancelled } from '../stores/actions';
+import { useSession } from '../stores/session';
 import { useUi } from '../stores/ui';
+import HookSecret from './HookSecret.vue';
 import {
   DEFAULT_POLL_MINUTES,
   DEPLOY_ON_PUSH_WORDS,
   MODE_WORDS,
+  SENDERS,
   STATE_WORDS,
   checkSync,
+  createHook,
   deleteSync,
   getSync,
   hookURL,
@@ -34,7 +45,10 @@ import {
   short,
   syncNow,
   type AuthKind,
+  type CheckRequest,
   type CheckResult,
+  type HookSender,
+  type HookView,
   type SyncMode,
   type SyncRequest,
   type SyncView,
@@ -42,14 +56,27 @@ import {
 import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
 
-const props = withDefaults(defineProps<{ node: string; stack: string; protected?: boolean; protectedReason?: string; secretNames?: string[] }>(), {
-  protected: false,
-  protectedReason: '',
-  secretNames: () => [],
-});
+const props = withDefaults(
+  defineProps<{
+    node: string;
+    stack: string;
+    protected?: boolean;
+    protectedReason?: string;
+    secretNames?: string[];
+    /** What starting to follow throws away (the editor's unsaved edits, a draft from the web), in a sentence; the form says it before Follow. */
+    replaces?: string;
+  }>(),
+  {
+    replaces: '',
+    protected: false,
+    protectedReason: '',
+    secretNames: () => [],
+  },
+);
 const emit = defineEmits<{ changed: [sync: SyncView | null] }>();
 
 const ui = useUi();
+const session = useSession();
 const uid = useId();
 const now = ref(Date.now());
 
@@ -65,12 +92,12 @@ async function load(): Promise<void> {
     void watchCheck();
   } catch (err) {
     status.value = 'error';
-    loadError.value = hubWords(err, 'The git sync couldn’t be loaded.');
+    loadError.value = hubWords(err, 'Cha Dash couldn’t read what this stack follows.');
   }
 }
 
 /**
- * While the hub checks the remote, read the sync again each second, up to a
+ * While the hub checks the remote, read the follow again each second, up to a
  * minute, so the card leaves "Checking now…" and the editor shows the new
  * draft without a reload.
  */
@@ -91,6 +118,16 @@ async function watchCheck(): Promise<void> {
   }
 }
 onBeforeUnmount(() => (gone = true));
+
+// ── whose it is ──
+
+/** Saving or resuming someone else's follow makes you its owner: deploys then run as you. */
+const takeover = computed(() => !!sync.value && sync.value.owner?.id !== session.state.user?.id);
+const ownerName = computed(() => sync.value?.owner?.username ?? '');
+const takeoverWords = (verb: string) =>
+  ownerName.value ? `${verb} makes you its owner: ${props.stack} will deploy as you, not as ${ownerName.value}.` : `${verb} makes you its owner: ${props.stack} will deploy as you.`;
+const takeoverLabel = (what: string) =>
+  ownerName.value ? `${what} and take over ${props.stack}’s git follow from ${ownerName.value}` : `${what} and take over ${props.stack}’s git follow`;
 
 // ── the form ──
 
@@ -192,15 +229,17 @@ async function save(): Promise<void> {
   secret.value = '';
   const creating = !sync.value;
   try {
-    const s = await ui.withStepUp(creating ? `Make ${props.stack} follow git` : `Change how ${props.stack} follows git`, () => putSync(props.node, props.stack, req));
+    const taking = !creating && takeover.value;
+    const label = creating ? `Make ${props.stack} follow git` : taking ? takeoverLabel(`Change what ${props.stack} follows`) : `Change what ${props.stack} follows`;
+    const s = await ui.withStepUp(label, () => putSync(props.node, props.stack, req));
     sync.value = s;
     editing.value = false;
     emit('changed', s);
     void watchCheck();
-    ui.toast(creating ? `${props.stack} follows ${s.branch} now. Its editor is read-only.` : 'Saved.');
+    ui.toast(creating ? `${props.stack} follows ${s.branch} now. Its editor is read-only.` : taking ? `Saved. ${props.stack} now deploys as you.` : 'Saved.');
     void focusFirst(`${uid}-edit`, `${uid}-h`);
   } catch (err) {
-    if (!(err instanceof StepUpCancelled)) formError.value = hubWords(err, 'The sync wasn’t saved.');
+    if (!(err instanceof StepUpCancelled)) formError.value = hubWords(err, creating ? `${props.stack} doesn’t follow git yet: saving failed.` : 'The changes weren’t saved.');
   } finally {
     saving.value = false;
   }
@@ -210,7 +249,33 @@ async function save(): Promise<void> {
 
 const testing = ref(false);
 const tested = ref<CheckResult>();
+/** The branch and path the last Test asked about, which the answer speaks of. */
+const testedFor = ref({ branch: '', path: '' });
 const testError = ref('');
+
+/** A Test speaks only for what was tested: changing the remote, branch or sign-in clears it. */
+let testRun = 0;
+watch(
+  [url, branch, path, authKind, username, secret],
+  () => {
+    testRun++;
+    tested.value = undefined;
+    testError.value = '';
+  },
+  { flush: 'sync' },
+);
+
+/** The Test's answer, in words. */
+const testWords = computed(() => {
+  const t = tested.value;
+  if (!t) return '';
+  const b = t.branch || testedFor.value.branch;
+  if (!t.sha) return 'Reached the remote.';
+  if (t.file?.found) return `Reached it. ${t.file.path || testedFor.value.path} is on ${b} at ${short(t.sha)}.`;
+  return `Reached it. ${b} is at ${short(t.sha)}.`;
+});
+/** The hub looked for the compose file and it isn't there. */
+const fileMissing = computed(() => (tested.value?.file && !tested.value.file.found ? tested.value.file.path || testedFor.value.path : ''));
 
 async function test(): Promise<void> {
   if (testing.value) return;
@@ -222,10 +287,17 @@ async function test(): Promise<void> {
     return;
   }
   testing.value = true;
+  testedFor.value = { branch: branch.value.trim(), path: path.value.trim() };
+  const run = testRun;
   try {
-    tested.value = await checkSync(props.node, props.stack, { url: url.value.trim(), branch: branch.value.trim(), auth: authBody() });
+    const req: CheckRequest = { url: url.value.trim(), branch: branch.value.trim(), auth: authBody() };
+    // The file too, so a wrong path fails here rather than at the first check.
+    if (testedFor.value.path) req.path = testedFor.value.path;
+    const res = await checkSync(props.node, props.stack, req);
+    // Edited while it ran: the answer is about something no longer on screen.
+    if (run === testRun) tested.value = res;
   } catch (err) {
-    testError.value = hubWords(err, 'The remote couldn’t be reached.');
+    if (run === testRun) testError.value = hubWords(err, 'The remote couldn’t be reached.');
   } finally {
     testing.value = false;
   }
@@ -239,7 +311,7 @@ function pin(): void {
   errors.value = { ...errors.value, hostKey: '' };
 }
 
-// ── what a following sync can do ──
+// ── what a stack that follows git can do ──
 
 const busy = ref('');
 const actError = ref('');
@@ -266,12 +338,14 @@ async function resume(): Promise<void> {
   busy.value = 'resume';
   actError.value = '';
   try {
-    const s = await ui.withStepUp(`Resume the git sync of ${props.stack}`, () => resumeSync(props.node, props.stack));
+    const taking = takeover.value;
+    const label = taking ? takeoverLabel(`Resume ${props.stack} following git`) : `Resume ${props.stack} following git`;
+    const s = await ui.withStepUp(label, () => resumeSync(props.node, props.stack));
     sync.value = s;
     emit('changed', s);
-    ui.toast(`${props.stack} follows ${s.branch} again.`);
+    ui.toast(taking ? `${props.stack} follows ${s.branch} again, and deploys as you.` : `${props.stack} follows ${s.branch} again.`);
   } catch (err) {
-    if (!(err instanceof StepUpCancelled)) actError.value = hubWords(err, 'The sync wasn’t resumed.');
+    if (!(err instanceof StepUpCancelled)) actError.value = hubWords(err, `${props.stack} is still ${sync.value ? STATE_WORDS[sync.value.state].label : 'stopped'}: resuming failed.`);
   } finally {
     busy.value = '';
   }
@@ -299,10 +373,46 @@ async function unfollow(): Promise<void> {
     ui.toast(`${props.stack} no longer follows git. Its files and history stay.`);
     void focusFirst(`${uid}-follow`, `${uid}-h`);
   } catch (err) {
-    if (!(err instanceof StepUpCancelled)) actError.value = hubWords(err, 'The sync wasn’t removed.');
+    if (!(err instanceof StepUpCancelled)) actError.value = hubWords(err, `${props.stack} still follows git: unfollowing failed.`);
   } finally {
     busy.value = '';
   }
+}
+
+// ── a webhook for it ──
+
+const hookSender = ref<HookSender>('github');
+const makingHook = ref(false);
+const hookError = ref('');
+const freshHook = ref<{ hook: HookView; secret: string }>();
+
+/** Make the deploy webhook for this remote and branch, with nothing typed again. */
+async function makeHook(): Promise<void> {
+  if (makingHook.value || !sync.value) return;
+  makingHook.value = true;
+  hookError.value = '';
+  const { url: u, branch: b } = sync.value;
+  try {
+    const res = await ui.withStepUp('Make a webhook', () => createHook({ url: u, branch: b, sender: hookSender.value }));
+    freshHook.value = { hook: { ...res.hook, syncs: res.hook.syncs ?? [] }, secret: res.secret };
+    try {
+      const s = await getSync(props.node, props.stack);
+      if (s) sync.value = s;
+    } catch {
+      // The facts catch up at the next read; the secret is what matters now.
+    }
+    if (sync.value && !sync.value.hook) sync.value = { ...sync.value, hook: { id: res.hook.id, path: res.hook.path, sender: res.hook.sender, last_used_at: null } };
+    void focusFirst(`${uid}-hs`);
+  } catch (err) {
+    if (!(err instanceof StepUpCancelled)) hookError.value = hubWords(err, 'The webhook wasn’t made.');
+  } finally {
+    makingHook.value = false;
+  }
+}
+
+function hookDone(): void {
+  freshHook.value = undefined;
+  void focusFirst(`${uid}-edit`, `${uid}-h`);
 }
 
 const state = computed(() => (sync.value ? STATE_WORDS[sync.value.state] : undefined));
@@ -356,12 +466,34 @@ onMounted(load);
         <p v-if="sync.last_error" class="st-note bad" role="note"><Glyph kind="down" /><span>{{ sync.last_error }}</span></p>
         <p v-if="sync.running" class="st-meta" role="status"><Glyph kind="prog" /> Checking now…</p>
 
+        <!-- the one-time secret of a webhook made here -->
+        <HookSecret v-if="freshHook" :hook="freshHook.hook" :secret="freshHook.secret" :heading-id="`${uid}-hs`" @done="hookDone" />
+
+        <!-- no webhook yet: offer one for this remote and branch -->
+        <div v-else-if="!sync.hook && !editing && !confirmUnfollow" class="sy-hook" role="group" :aria-labelledby="`${uid}-hk`">
+          <p :id="`${uid}-hk`" class="sy-hook-t">
+            Pushes are noticed only at the next check, {{ minutes(sync.poll_seconds) }}. A webhook for {{ sync.branch }} makes {{ stack }} follow a push at once.
+          </p>
+          <div class="sy-hook-row">
+            <UiField label="Sent by" help="Deploy webhooks, on the Stacks page, manages it after." v-slot="{ control }">
+              <select v-bind="control" v-model="hookSender">
+                <option v-for="o in SENDERS" :key="o.id" :value="o.id">{{ o.label }}</option>
+              </select>
+            </UiField>
+            <UiButton size="sm" :aria-disabled="makingHook ? 'true' : undefined" :aria-busy="makingHook || undefined" @click="makeHook">{{ makingHook ? 'Making…' : `Make a webhook for ${sync.branch}` }}</UiButton>
+          </div>
+          <p v-if="hookError" class="err" role="alert">{{ hookError }}</p>
+        </div>
+
         <p v-if="actError" class="err" role="alert">{{ actError }}</p>
         <div v-if="confirmUnfollow" class="st-confirm" role="group" :aria-label="`Stop ${stack} following git?`">
           <span>Stop following git? The files and the history stay, and {{ stack }} becomes a normal stack you edit here.</span>
           <UiButton variant="danger-solid" size="sm" :aria-disabled="busy === 'unfollow' ? 'true' : undefined" :aria-busy="busy === 'unfollow' || undefined" @click="unfollow">Unfollow</UiButton>
           <UiButton size="sm" :id="`${uid}-uc`" @click="keepFollowing">Keep following</UiButton>
         </div>
+        <p v-if="!editing && !confirmUnfollow && sync.state !== 'active' && takeover" class="st-note attn sy-takeover" role="note">
+          <Glyph kind="attn" /><span>{{ takeoverWords('Resuming') }}</span>
+        </p>
         <div v-if="!editing && !confirmUnfollow" class="st-acts">
           <UiButton v-if="sync.state === 'active'" size="sm" :aria-disabled="busy ? 'true' : undefined" :aria-busy="busy === 'now' || undefined" @click="checkNow">Check now</UiButton>
           <UiButton v-else variant="primary" size="sm" :aria-disabled="busy ? 'true' : undefined" :aria-busy="busy === 'resume' || undefined" @click="resume">Resume</UiButton>
@@ -372,7 +504,7 @@ onMounted(load);
 
       <!-- the form -->
       <form v-if="editing" class="st-form sy-form" novalidate :aria-labelledby="`${uid}-fh`" @submit.prevent="save">
-        <h5 :id="`${uid}-fh`" class="sr">{{ sync ? 'Change the git sync' : 'Follow a git remote' }}</h5>
+        <h5 :id="`${uid}-fh`" class="sr">{{ sync ? 'Change what it follows' : 'Follow a git remote' }}</h5>
         <UiField :id="`${uid}-url`" label="Remote" help="https://, http:// or ssh://, without a user or password." :error="errors.url" v-slot="{ control }">
           <input v-bind="control" v-model="url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://git.example/ops/stacks.git" />
         </UiField>
@@ -413,7 +545,8 @@ onMounted(load);
         <div class="sy-test">
           <UiButton size="sm" :aria-disabled="testing ? 'true' : undefined" :aria-busy="testing || undefined" @click="test">{{ testing ? 'Testing…' : 'Test' }}</UiButton>
           <div aria-live="polite" class="sy-test-out">
-            <p v-if="tested" class="st-meta"><Glyph kind="check" /> Reached it. {{ branch }} is at <span class="st-mono">{{ short(tested.sha) }}</span>.</p>
+            <p v-if="tested" class="st-meta sy-tested"><Glyph kind="check" /> {{ testWords }}</p>
+            <p v-if="fileMissing" class="st-note attn" role="note"><Glyph kind="attn" /><span>{{ testedFor.branch }} has no {{ fileMissing }}. Check the path.</span></p>
           </div>
           <p v-if="testError" class="err" role="alert">{{ testError }}</p>
         </div>
@@ -453,9 +586,18 @@ onMounted(load);
           </template>
         </fieldset>
 
+        <p v-if="sync && takeover" class="st-note attn sy-takeover" role="note"><Glyph kind="attn" /><span>{{ takeoverWords('Saving') }}</span></p>
+        <p v-if="!sync && replaces" :id="`${uid}-replaces`" class="st-note attn sy-replaces" role="note"><Glyph kind="attn" /><span>{{ replaces }}</span></p>
         <p v-if="formError" class="err" role="alert">{{ formError }}</p>
         <div class="st-acts">
-          <UiButton type="submit" variant="primary" :aria-disabled="saving ? 'true' : undefined" :aria-busy="saving || undefined">{{ saving ? 'Saving…' : sync ? 'Save' : 'Follow' }}</UiButton>
+          <UiButton
+            type="submit"
+            variant="primary"
+            :aria-disabled="saving ? 'true' : undefined"
+            :aria-busy="saving || undefined"
+            :aria-describedby="!sync && replaces ? `${uid}-replaces` : undefined"
+            >{{ saving ? 'Saving…' : sync ? 'Save' : replaces ? 'Replace them and follow' : 'Follow' }}</UiButton
+          >
           <UiButton variant="ghost" @click="cancelEdit">Cancel</UiButton>
         </div>
       </form>
@@ -507,6 +649,24 @@ onMounted(load);
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+.sy-hook {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+.sy-hook-t {
+  margin: 0;
+}
+.sy-hook-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+.sy-takeover,
+.sy-replaces {
+  margin: 0 0 var(--space-2);
 }
 .sy-newkey {
   display: grid;

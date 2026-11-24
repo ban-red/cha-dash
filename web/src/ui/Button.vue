@@ -10,9 +10,9 @@
  * layout CSS target them. The rules are in ui.css.
  */
 import { computed, useTemplateRef } from 'vue';
+import { buttonClass, type ButtonSize, type ButtonVariant } from './button';
 
-export type ButtonVariant = 'default' | 'primary' | 'ghost' | 'danger' | 'danger-solid';
-export type ButtonSize = 'md' | 'sm';
+export type { ButtonSize, ButtonVariant } from './button';
 
 const {
   variant = 'default',
@@ -26,15 +26,7 @@ const {
   href?: string | undefined;
 }>();
 
-const VARIANT: Record<ButtonVariant, string[]> = {
-  default: [],
-  primary: ['primary'],
-  ghost: ['ghost'],
-  danger: ['danger'],
-  'danger-solid': ['danger', 'solid'],
-};
-
-const cls = computed(() => ['btn', ...VARIANT[variant], ...(size === 'sm' ? ['sm'] : [])]);
+const cls = computed(() => buttonClass(variant, size));
 const el = useTemplateRef<HTMLButtonElement | HTMLAnchorElement>('el');
 
 defineExpose({

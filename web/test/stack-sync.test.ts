@@ -241,6 +241,7 @@ describe('Follow git', () => {
     expect(f.last('POST', `${SYNC_PATH}/check`)!.body).toEqual({
       url: 'ssh://git.lab.example/ops/stacks.git',
       branch: 'main',
+      path: 'media/compose.yaml',
       auth: { kind: 'ssh', secret: '-----BEGIN OPENSSH PRIVATE KEY-----\nFAKE\n-----END OPENSSH PRIVATE KEY-----\n' },
     });
     expect(w.text()).toContain('main is at fffffff');
@@ -389,7 +390,7 @@ describe('Deploy webhooks', () => {
     fakeFetch({ 'GET /api/stacks/hooks': { status: 200, body: { hooks: [] } } });
     const w2 = open().mountIn(StackHooks);
     await settle();
-    expect(w2.text()).toContain('No webhooks. Syncs poll every few minutes; a webhook makes them follow a push at once.');
+    expect(w2.text()).toContain('No webhooks. Stacks that follow git check every few minutes; a webhook makes them follow a push at once.');
     expect(await axeViolations()).toEqual([]);
 
     document.body.innerHTML = '';
@@ -432,7 +433,7 @@ describe('Deploy webhooks', () => {
     expect(fresh.exists()).toBe(true);
     expect((fresh.findAll('input').at(1)!.element as HTMLInputElement).value).toBe('FAKE-hook-secret-0123456789');
     expect(fresh.text()).toContain('This is the only time Cha Dash shows it.');
-    expect(h.ui.state.toasts.at(-1)!.text).toBe('Switched 1 sync to deploy on push.');
+    expect(h.ui.state.toasts.at(-1)!.text).toBe('Switched 1 stack to deploy on push.');
     expect(fresh.find('.skh-not-switched').text()).toContain('Not switched to deploy on push: books on pve-b. They belong to other admins');
     expect(await axeViolations()).toEqual([]);
     await fresh.findAll('button').find((b) => b.text() === 'I’ve saved it')!.trigger('click');
@@ -462,7 +463,7 @@ describe('Deploy webhooks', () => {
 
     await w.find('button[aria-label^="Delete"]').trigger('click');
     await settle();
-    expect(w.find('.skh-confirm').text()).toContain('keep polling');
+    expect(w.find('.skh-confirm').text()).toContain('keep checking every few minutes');
     await w.find('.skh-confirm').findAll('button').find((b) => b.text() === 'Delete')!.trigger('click');
     await settle();
     expect(f.last('DELETE', '/api/stacks/hooks/whk_1')).toBeDefined();

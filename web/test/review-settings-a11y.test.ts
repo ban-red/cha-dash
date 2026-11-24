@@ -176,8 +176,12 @@ describe('Stack secrets', () => {
     expect(await axeViolations()).toEqual([]);
   });
 
-  it('Delete focuses Cancel, Cancel goes back to Delete, a delete lands on the heading', async () => {
-    const f = secretsHub();
+  it('Delete focuses Cancel, Cancel goes back to Delete, a delete lands on the next row', async () => {
+    let gone = false;
+    const f = secretsHub({
+      'GET /api/stacks/secrets': () => ({ status: 200, body: { secrets: [{ name: 'api_token', set: false }, ...(gone ? [] : [{ name: 'db_password', set: true }])] } }),
+      'DELETE /api/stacks/secrets/db_password': () => ((gone = true), { status: 204 }),
+    });
     const h = harness(docs(withIncidents));
     const w = h.mountIn(StackSecrets);
     await settle();
@@ -189,7 +193,8 @@ describe('Stack secrets', () => {
     await press(w.find('button[aria-label="Delete db_password"]'));
     await press(w.find('.sks-confirm .btn.danger'));
     expect(f.last('DELETE', '/api/stacks/secrets/db_password')).toBeDefined();
-    expect(active()?.id).toBe('sks-h');
+    // Its row is gone: the row before it (the last row) takes focus.
+    expect(active()?.getAttribute('aria-label')).toBe('Set api_token');
   });
 
   it('Save secret keeps focus while the step-up dialog is asked for', async () => {

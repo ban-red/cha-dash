@@ -32,6 +32,8 @@ import BoardSurface from '../board/BoardSurface.vue';
 import { api } from '../lib/api';
 import { setDisplayTimeZone } from '../lib/format';
 import { inboxLink, navigate, route, view } from '../lib/router';
+import { leavePrompt } from '../lib/leave';
+import { lazyLeaveDialog } from '../lib/leave-dialog';
 import type { GraphDoc } from '../model/types';
 import { createBoardStore, provideBoard } from '../stores/board';
 import { createDiscovery, provideDiscovery } from '../stores/discovery';
@@ -49,6 +51,8 @@ const AtlasLens = defineAsyncComponent(() => import('../atlas/AtlasLens.vue'));
 const ConfirmDialog = defineAsyncComponent(() => import('../components/ConfirmDialog.vue'));
 const TypeConfirmDialog = defineAsyncComponent(() => import('../components/TypeConfirmDialog.vue'));
 const StepUpDialog = defineAsyncComponent(() => import('../components/StepUpDialog.vue'));
+// Unsaved edits ask before a way out (lib/leave.ts); the browser's confirm if the chunk won't load.
+const LeaveDialog = lazyLeaveDialog(() => import('../components/LeaveDialog.vue'));
 const TaskLogDialog = defineAsyncComponent(() => import('../components/TaskLogDialog.vue'));
 const NoteDialog = defineAsyncComponent(() => import('../components/NoteDialog.vue'));
 const HomeAssistantPanel = defineAsyncComponent(() => import('../widgets/HomeAssistantPanel.vue'));
@@ -301,6 +305,7 @@ onBeforeUnmount(() => {
   <SettingsSheet v-if="view.name === 'settings' && ui.can.value.settings" />
   <CommandPalette v-if="ui.state.paletteOpen" />
   <StepUpDialog v-if="ui.state.stepUp" :key="stepUpKey" />
+  <LeaveDialog v-if="leavePrompt" />
   <TaskLogDialog v-if="ui.state.taskLog" />
   <NoteDialog v-if="ui.state.note" />
   <CameraEventDialog v-if="ui.state.cameraEvent" :key="`${ui.state.cameraEvent.camera} ${ui.state.cameraEvent.event ?? ''}`" />

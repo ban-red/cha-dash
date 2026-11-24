@@ -441,3 +441,32 @@ a.st-row:hover {
 .st-more[open] > summary {
   margin-bottom: var(--space-4);
 }
+
+/* A table wider than a phone (a deploy plan) scrolls inside its own box, not the page. */
+.st-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.st-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+@media (max-width: 560px) {
+  .st-scroll > table {
+    min-width: 30rem;
+  }
+  .st-scroll > table :is(th, td) {
+    overflow-wrap: break-word;
+  }
+  /* A row whose end holds buttons (a webhook's Copy, Rotate, Delete): they
+     take their own line under the content, so the content keeps its width. */
+  .st-row > .end:has(.btn) {
+    grid-column: 2 / -1;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    white-space: normal;
+  }
+}

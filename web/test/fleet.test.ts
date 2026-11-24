@@ -1,8 +1,8 @@
 /**
  * Fleet stacks in Settings → Stacks (wave 14): Move with its review (the
  * rewrites line by line, what the first deploy recreates, a refusal, a hub
- * that can't be asked), Un-adopt and "A copy stays at …" on a stack's page,
- * and Update Cha Dash (the tag, the T3 ladder, the task across the hub's
+ * that can't be asked), Stop managing and "A copy stays at …" on a stack's page,
+ * and Update Cha Dash in Settings → Updates (the tag, the T3 ladder, the task across the hub's
  * restart, the last result). The hub's side is faked to the routes in
  * internal/stacks/fleet_http.go.
  */
@@ -11,6 +11,7 @@ import { flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import ConfirmDialog from '../src/components/ConfirmDialog.vue';
 import StacksPane from '../src/settings/StacksPane.vue';
+import UpdatesPane from '../src/settings/UpdatesPane.vue';
 import { setDisplayTimeZone } from '../src/lib/format';
 import { toPointer } from '../src/lib/jsonpatch';
 import { navigate } from '../src/lib/router';
@@ -108,7 +109,7 @@ function hub(over: Record<string, Handler | { status: number; body?: unknown }> 
       action === 'chadash.update'
         ? { tier: 'T3', confirm: 'type', confirm_text: 'Cha Dash', label: 'Update Cha Dash to 0.3.0', steps: [{ label: 'Pull ghcr.io/ban-red/chadash:0.3.0 on jupiter and pin the digest it points at' }] }
         : action === 'stack.move'
-          ? { tier: 'T1', confirm: 'undo', label: 'Move pihole into the stacks root', undo: { action: 'stack.unadopt', label: 'Un-adopt pihole (both copies stay)' } }
+          ? { tier: 'T1', confirm: 'undo', label: 'Move pihole into the stacks root', undo: { action: 'stack.unadopt', label: 'Stop managing pihole (both copies of the file stay)' } }
           : undefined,
   });
   const f = fakeFetch({
@@ -119,6 +120,11 @@ function hub(over: Record<string, Handler | { status: number; body?: unknown }> 
     'POST /api/stacks/local/dns/validate': { status: 200, body: { ok: true, messages: [], secrets: [], plan: null, diff: [] } },
     'POST /api/stacks/local/pihole/move/preview': { status: 200, body: PREVIEW },
     'GET /api/nodes/local/self-update': { status: 200, body: STATUS },
+    // Settings → Updates, where Cha Dash itself lives.
+    'GET /api/updates': { status: 200, body: { updates: [] } },
+    'GET /api/updates/settings': { status: 200, body: { release_notes: false } },
+    'GET /api/updates/rollouts': { status: 200, body: { rollouts: [] } },
+    'GET /api/windows': { status: 200, body: { windows: [] } },
     ...over,
   });
   return { e, f };
@@ -156,13 +162,17 @@ describe('Settings → Stacks: Move', () => {
     expect(dlg.textContent).toContain('The next deploy recreates dns');
     expect(dlg.textContent).toContain('A copy stays at /srv/pihole/docker-compose.yml; the tool that wrote it may still deploy it');
     expect(dlg.querySelector('.sk-table tbody')!.textContent).toContain('recreate');
-    expect(e.plans).toEqual([]);
+    // The review asks the hub's plan what Undo runs; nothing is approved.
+    expect(e.plans).toEqual([{ action: 'stack.move', target: 'stack:local/pihole', params: { from_path: '/srv/pihole/docker-compose.yml' } }]);
+    expect(e.approvals).toEqual([]);
+    expect(dlg.querySelector('.skm-undo')!.textContent).toContain('Stop managing pihole (both copies of the file stay)');
     expect(await axeViolations()).toEqual([]);
 
     const moveBtn = [...dlg.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Move pihole'))!;
     moveBtn.click();
     await settle();
-    expect(e.plans).toEqual([{ action: 'stack.move', target: 'stack:local/pihole', params: { from_path: '/srv/pihole/docker-compose.yml' } }]);
+    expect(e.plans).toHaveLength(2);
+    expect(e.plans.at(-1)).toEqual({ action: 'stack.move', target: 'stack:local/pihole', params: { from_path: '/srv/pihole/docker-compose.yml' } });
     expect(e.approvals).toHaveLength(1);
     expect(h.ui.state.toasts.at(-1)?.action?.label).toBe('Undo');
     expect(document.querySelector('dialog.skm')).toBeNull();
@@ -198,17 +208,32 @@ describe('Settings → Stacks: Move', () => {
 });
 
 describe('Settings → Stacks: one stack’s place', () => {
-  it('a stack adopted in place offers Move and Un-adopt', async () => {
-    const { e } = hub({ 'POST /api/stacks/local/dns/move/preview': { status: 200, body: { ...PREVIEW, rewrites: [], plan: { services: [], downtime_s: 0 } } } });
+  it('a stack adopted in place offers Move and Stop managing in More actions', async () => {
+    const { e, f } = hub({ 'POST /api/stacks/local/dns/move/preview': { status: 200, body: { ...PREVIEW, rewrites: [], plan: { services: [], downtime_s: 0 } } } });
     const h = open('/settings/stacks/local/dns');
     const w = h.mountIn(StacksPane);
     await settle();
     await settle();
     expect(w.find('.skg').text()).toContain('Adopted where it is');
-    expect(w.find('button[aria-label="Move dns into the stacks root"]').exists()).toBe(true);
-    await w.find('.skg button[aria-label^="Un-adopt dns"]').trigger('click');
+    // Move and Stop managing are in More actions (stack-actions.test.ts covers the menu).
+    expect(w.find('button[aria-label="Move dns into the stacks root"]').exists()).toBe(false);
+    const items = () => [...document.querySelectorAll<HTMLButtonElement>('.skl-pop [role="menuitem"]')];
+    await w.find('.skl-more').trigger('click');
     await settle();
-    expect(e.plans).toEqual([{ action: 'stack.unadopt', target: 'stack:local/dns' }]);
+    items().find((b) => b.textContent?.includes('Move into the stacks root'))!.click();
+    await settle();
+    await settle();
+    expect(document.querySelector('dialog.skm')).not.toBeNull();
+    expect(f.calls.some((c) => c.path === '/api/stacks/local/dns/move/preview')).toBe(true);
+    document.querySelector<HTMLButtonElement>('dialog.skm .dlg-foot button')!.click();
+    await settle();
+    expect(document.querySelector('dialog.skm')).toBeNull();
+
+    await w.find('.skl-more').trigger('click');
+    await settle();
+    items().find((b) => b.textContent?.includes('Stop managing'))!.click();
+    await settle();
+    expect(e.plans.filter((p) => p.action !== 'stack.move')).toEqual([{ action: 'stack.unadopt', target: 'stack:local/dns' }]);
   });
 
   it('a moved stack says where the old copy is', async () => {
@@ -219,7 +244,8 @@ describe('Settings → Stacks: one stack’s place', () => {
     await settle();
     expect(w.find('.skg-copy').text().replace(/\s+/g, ' ')).toBe('A copy stays at /srv/dns/compose.yaml; the tool that wrote it may still deploy it.');
     expect(w.find('button[aria-label="Move dns into the stacks root"]').exists()).toBe(false);
-    expect(w.find('.skg').text()).toContain('Un-adopting stops versioning dns');
+    expect(w.find('.skg').exists()).toBe(false);
+    expect(w.find('.skl-more').attributes('aria-label')).toBe('More actions for dns');
     expect(await axeViolations()).toEqual([]);
   });
 
@@ -230,14 +256,15 @@ describe('Settings → Stacks: one stack’s place', () => {
     await settle();
     await settle();
     expect(w.find('.skg').exists()).toBe(false);
+    expect(w.find('.skl-more').exists()).toBe(false);
   });
 });
 
-describe('Settings → Stacks: Update Cha Dash', () => {
+describe('Settings → Updates: Update Cha Dash', () => {
   it('shows what runs and the last result, checks the tag, and plans chadash.update through the typed T3 ladder', async () => {
     const { e, f } = hub();
-    const h = open('/settings/stacks');
-    const w = h.mountIn(StacksPane);
+    const h = open('/settings/updates');
+    const w = h.mountIn(UpdatesPane);
     h.mountIn(ConfirmDialog);
     await settle();
     expect(f.calls.some((c) => c.path === '/api/nodes/local/self-update')).toBe(true);
@@ -270,14 +297,14 @@ describe('Settings → Stacks: Update Cha Dash', () => {
 
   it('follows the task while the hub restarts, then shows how it ended and asks for the result again', async () => {
     const { f } = hub();
-    const h = open('/settings/stacks');
-    const w = h.mountIn(StacksPane);
+    const h = open('/settings/updates');
+    const w = h.mountIn(UpdatesPane);
     await settle();
     const p = planFor('chadash.update', 'node:local', { label: 'Update Cha Dash to 0.3.0', tier: 'T3' });
     const t: Task = taskFor(p, { step: 'Recreate the hub with ' + HUB_NEXT, progress: null });
     h.ws.push({ op: 'diff', id: h.ws.subId('tasks'), seq: 2, patch: [{ op: 'add', path: toPointer('tasks', 'tasks', t.id), value: t }] });
     await settle();
-    const live = w.find('.sku .sk-task');
+    const live = w.find('.sku .sku-task');
     expect(live.classes()).toContain('live');
     expect(live.text()).toContain('Update Cha Dash to 0.3.0');
     expect(live.text()).toContain('Recreate the hub with');
@@ -293,7 +320,7 @@ describe('Settings → Stacks: Update Cha Dash', () => {
       patch: [{ op: 'replace', path: toPointer('tasks', 'tasks', t.id), value: { ...t, state: 'failed', error: { code: 'rolled_back', message: 'The new version failed its health check, so the node put the previous one back on its own: container chadash-chadash-1 is unhealthy.' } } }],
     });
     await settle();
-    const done = w.find('.sku .sk-task');
+    const done = w.find('.sku .sku-task');
     expect(done.classes()).toContain('attn');
     expect(done.text()).toContain('The new version failed its health check, so the previous one is back.');
     expect(done.text()).toContain('chadash-chadash-1 is unhealthy');
@@ -302,16 +329,16 @@ describe('Settings → Stacks: Update Cha Dash', () => {
 
   it('says why a node that may update can’t, and shows nothing when no node may', async () => {
     hub({ 'GET /api/nodes/local/self-update': { status: 200, body: { node: 'local', allowed: true, available: false, reason: 'This node doesn’t run in a compose project beside the hub.', last: null } } });
-    const h = open('/settings/stacks');
-    const w = h.mountIn(StacksPane);
+    const h = open('/settings/updates');
+    const w = h.mountIn(UpdatesPane);
     await settle();
     expect(w.find('.sku .st-note').text()).toContain('beside the hub');
     expect(w.find('.sku form').exists()).toBe(false);
 
     document.body.innerHTML = '';
     hub({ 'GET /api/nodes/local/self-update': { status: 200, body: { node: 'local', allowed: false, available: false, reason: 'Its policy doesn’t grant stacks.selfupdate.', last: null } } });
-    const h2 = open('/settings/stacks');
-    const w2 = h2.mountIn(StacksPane);
+    const h2 = open('/settings/updates');
+    const w2 = h2.mountIn(UpdatesPane);
     await settle();
     expect(w2.find('.sku').exists()).toBe(false);
   });

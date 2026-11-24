@@ -6,11 +6,19 @@
  *   POST /api/stacks/{node}/{stack}/move/preview  {from_path} → rewrites, plan, refusal (saves nothing)
  *   GET  /api/nodes/{id}/self-update              the last update, and whether this node may run one
  *
- * Moving is the `stack.move` action (T1, undo un-adopts), un-adopting is
- * `stack.unadopt` (T1), and updating is `chadash.update` (T3: typed "Cha Dash"
- * and a step-up) on `node:<id>`. Only the Stacks chunk imports this file.
+ * Moving is the `stack.move` action (T1; the hub's plan says what its Undo
+ * runs), un-adopting is `stack.unadopt` (T1), and updating is
+ * `chadash.update` (T3: typed "Cha Dash" and a step-up) on `node:<id>`.
+ * The Stacks and Updates chunks import this file.
+ *
+ * Also here: `hubPathWords`, which reads the Home Graph for a stack this page
+ * reaches Cha Dash through (so stopping it asks first), and
+ * `reloadOnStaleChunks` (from lib/stale.ts, armed at start by main.ts).
  */
 import { api } from '../lib/api';
+import { attr, label, outgoing } from '../model/graph';
+import { hubOf, hubPlace } from '../model/hub';
+import type { GraphDoc, Resource } from '../model/types';
 import type { GlyphKind } from '../ui/marks/Glyph.vue';
 import type { PlanAction } from './stacks';
 
@@ -106,3 +114,54 @@ export const OUTCOME_WORDS: Record<SelfUpdateOutcome, { words: string; glyph: Gl
   stuck: { words: 'Stuck: the rollback failed too', glyph: 'down' },
   running: { words: 'Updating now', glyph: 'prog' },
 };
+
+
+// ── the stacks Cha Dash is reached through ──
+
+/**
+ * Why stopping a stack would cut this page off from Cha Dash, as a sentence,
+ * or '' when the Home Graph shows no such link. It reads hubPlace's chain
+ * (what the hub runs on) and the router, what the hub depends on (a socket
+ * proxy), and the proxy whose route goes to the hub (Traefik, Caddy, NPM).
+ * A stack matches by name (or compose project) on the node's engine; an
+ * engine that names no node matches any. Once such a stack stops, its Undo
+ * can't reach the hub, so a one-click Stop asks first.
+ */
+export function hubPathWords(g: GraphDoc | undefined, node: { node: string; name?: string }, stack: string): string {
+  const hub = hubOf(g);
+  if (!g || !hub) return '';
+  const onNode = (s: Resource) => {
+    const names = outgoing(g, s.id, 'runs_on')
+      .map((e) => attr<string>(e, 'node'))
+      .filter((x): x is string => !!x);
+    return !names.length || names.includes(node.node) || (!!node.name && names.includes(node.name));
+  };
+  const isIt = (s: Resource) => s.kind === 'stack' && (s.name === stack || attr(s, 'project') === stack) && onNode(s);
+  const inIt = (r: Resource) => isIt(r) || outgoing(g, r.id, 'part_of').some(isIt);
+  // "traefik" when the container is the stack's namesake, else "proxy in traefik".
+  const of = (r: Resource) => (label(r) === stack ? stack : `${label(r)} in ${stack}`);
+  const place = hubPlace(g);
+
+  for (const r of place.chain) if (inIt(r)) return `Cha Dash runs on ${of(r)}.`;
+  if (place.router && inIt(place.router)) return `Your network runs through ${of(place.router)}.`;
+  for (const r of [hub, ...place.chain]) {
+    for (const d of outgoing(g, r.id, 'depends_on')) {
+      const c = [d, ...outgoing(g, d.id, 'runs_on')].find(inIt);
+      if (c) return `Cha Dash depends on ${of(c)}.`;
+    }
+  }
+  const front = new Set([hub.id, ...place.chain.map((r) => r.id)]);
+  for (const route of Object.values(g.resources)) {
+    if (route.kind !== 'route' || !outgoing(g, route.id, 'routes_to').some((t) => front.has(t.id))) continue;
+    for (const up of [...outgoing(g, route.id, 'part_of'), ...outgoing(g, route.id, 'runs_on')]) {
+      const c = [up, ...outgoing(g, up.id, 'runs_on')].find(inIt);
+      if (c) return `This page reaches Cha Dash through ${of(c)}: its route ${label(route)} goes to the hub.`;
+    }
+  }
+  return '';
+}
+
+// ── a tab left on the old version ──
+
+// lib/stale.ts: main.ts arms it for every tab; SelfUpdate arms it too, harmlessly.
+export { page, reloadOnStaleChunks } from '../lib/stale';

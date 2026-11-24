@@ -17,15 +17,24 @@
  * and `[data-confirm]` buttons); Tab from an item closes the menu.
  *
  * `label` names the trigger and the panel. `#trigger` is the icon (three
- * dots by default). Class and other attributes fall through to the trigger
- * button; `popClass` goes on the panel. `v-model:view` and `close()` /
+ * dots by default). `variant` (and `size`) give the trigger UiButton's look,
+ * for a menu that reads as a button ("More actions"). Class and other
+ * attributes fall through to the trigger button; `popClass` goes on the
+ * panel. `v-model:view` and `close()` /
  * `goto()` through a template ref are for code outside the slot.
  */
-import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { buttonClass, type ButtonSize, type ButtonVariant } from './button';
 
 defineOptions({ inheritAttrs: false });
 
-const { label, popClass } = defineProps<{ label: string; popClass?: string | undefined }>();
+const { label, popClass, variant, size } = defineProps<{
+  label: string;
+  popClass?: string | undefined;
+  variant?: ButtonVariant | undefined;
+  size?: ButtonSize | undefined;
+}>();
+const triggerClass = computed(() => (variant || size ? buttonClass(variant, size) : undefined));
 const view = defineModel<string>('view', { default: 'menu' });
 defineSlots<{
   trigger?(): unknown;
@@ -145,6 +154,7 @@ defineExpose({ close, goto });
   <button
     v-bind="$attrs"
     ref="trigger"
+    :class="triggerClass"
     type="button"
     aria-haspopup="menu"
     :aria-expanded="open"

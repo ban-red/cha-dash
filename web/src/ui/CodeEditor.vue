@@ -15,8 +15,11 @@
  * and a JSON `{` or `[`; Backspace in leading spaces removes one level.
  * Every edit is one `insertText`, so native undo keeps working. Ctrl+M
  * makes Tab move focus (and back), and Esc then Tab leaves once: the help
- * line under the editor says so (WCAG 2.1.2). Esc still reaches the
- * parent's listeners.
+ * line under the editor says so (WCAG 2.1.2). That first Esc belongs to the
+ * editor: it goes no further, so it can't close Settings or a dialog
+ * around it (listeners on the editor itself still see it). A second Esc,
+ * or any Esc while Tab already moves focus or the editor is read-only,
+ * reaches the parent's listeners as usual.
  *
  * Cheap on big files: each line is tokenized once per (state, text) and
  * cached (code/tokenize.ts), typing re-highlights once per animation frame,
@@ -189,6 +192,11 @@ function apply(ed: Edit): void {
 function onKeydown(e: KeyboardEvent): void {
   if (e.isComposing || e.keyCode === 229) return;
   if (e.key === 'Escape') {
+    // Only the Esc that arms "Press Tab to move on" stays here.
+    if (editable.value && !tabMoves.value && !escaped.value) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     escaped.value = true;
     return;
   }

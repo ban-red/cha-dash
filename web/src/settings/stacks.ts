@@ -120,6 +120,8 @@ export interface Draft {
 export interface SecretRef {
   name: string;
   set: boolean;
+  /** An earlier commit names a secret no deploy sent this stack: its value isn't sent, and a rollback refuses it. */
+  not_granted?: boolean;
 }
 
 export interface StackDetail {
@@ -148,6 +150,10 @@ export interface StackDetail {
   also_managed_by?: OtherManager[];
   /** The project's named volumes now: what down keeps and remove may delete. */
   volumes?: string[];
+  /** Actions this node's policy refuses (`stack.remove`, …) → its reason in a sentence. Absent when the hub can't know. */
+  refuses?: Record<string, string>;
+  /** What in a root stack's folder git doesn't hold, .env files aside (`data/`): Remove deletes it for good. */
+  untracked?: string[];
 }
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -161,10 +167,24 @@ export interface Validation {
   diff: { op: ' ' | '-' | '+' | '…'; text: string }[];
 }
 
+/** A stack whose committed file or draft references a secret. */
+export interface SecretUse {
+  node: string;
+  node_name?: string;
+  stack: string;
+}
+
+/**
+ * One row of the secrets list: every stored secret, plus every secret a
+ * managed stack references that isn't stored (`set: false`). `used_by` is
+ * best effort: for a node that's offline or can't be read, what the hub's
+ * deploys sent its stacks stands in.
+ */
 export interface StackSecret {
   name: string;
   set: boolean;
   updated_at?: string;
+  used_by: SecretUse[];
 }
 
 // ── routes ──
@@ -186,6 +206,12 @@ export async function validateStack(node: string, name: string, content: string,
   return { ok: !!v?.ok, messages: v?.messages ?? [], secrets: v?.secrets ?? [], plan: v?.plan ?? null, diff: v?.diff ?? [] };
 }
 
+/** An earlier commit's file checked the same way: its diff and plan are what rolling back to it changes. */
+export async function validateStackAt(node: string, name: string, commit: string, signal?: AbortSignal): Promise<Validation> {
+  const v = await api<Validation>(`${seg(node, name)}/validate`, { method: 'POST', body: { at: commit }, ...(signal ? { signal } : {}) });
+  return { ok: !!v?.ok, messages: v?.messages ?? [], secrets: v?.secrets ?? [], plan: v?.plan ?? null, diff: v?.diff ?? [] };
+}
+
 export async function saveDraft(node: string, name: string, content: string, revision: number): Promise<Draft> {
   const res = await api<{ draft: Draft }>(seg(node, name), { method: 'PUT', body: { content, revision } });
   return res.draft;
@@ -194,13 +220,72 @@ export async function saveDraft(node: string, name: string, content: string, rev
 export const discardDraft = (node: string, name: string) => api(`${seg(node, name)}/draft`, { method: 'DELETE' });
 
 export async function listSecrets(): Promise<StackSecret[]> {
-  const res = await api<{ secrets?: StackSecret[] }>('/api/stacks/secrets');
-  return res?.secrets ?? [];
+  const res = await api<{ secrets?: (Omit<StackSecret, 'used_by'> & { used_by?: SecretUse[] | null })[] }>('/api/stacks/secrets');
+  return (res?.secrets ?? []).map((s) => ({ ...s, used_by: s.used_by ?? [] }));
 }
 
 export const putSecret = (name: string, value: string) => api(`/api/stacks/secrets/${encodeURIComponent(name)}`, { method: 'PUT', body: { value } });
 export const putSecrets = (secrets: Record<string, string>) => api('/api/stacks/secrets', { method: 'PUT', body: { secrets } });
-export const deleteSecret = (name: string) => api(`/api/stacks/secrets/${encodeURIComponent(name)}`, { method: 'DELETE' });
+/** Deleting a secret a stack uses answers `409 secret_in_use` (secretInUse) unless `force` is set. */
+export const deleteSecret = (name: string, opts: { force?: boolean } = {}) =>
+  api(`/api/stacks/secrets/${encodeURIComponent(name)}${opts.force ? '?force=1' : ''}`, { method: 'DELETE' });
+
+/** The hub's `409 secret_in_use` refusal: its sentence and the stacks that use the secret. */
+export function secretInUse(err: unknown): { message: string; stacks: { node: string; stack: string }[] } | undefined {
+  if (!(err instanceof ApiError) || err.code !== 'secret_in_use') return undefined;
+  const b = err.body as { stacks?: unknown; error?: { message?: unknown } } | undefined;
+  const stacks = Array.isArray(b?.stacks)
+    ? b.stacks.filter((s): s is { node: string; stack: string } => typeof s?.node === 'string' && typeof s?.stack === 'string').map((s) => ({ node: s.node, stack: s.stack }))
+    : [];
+  const said = b?.error?.message;
+  return { message: typeof said === 'string' && said.trim() ? said.trim() : err.message, stacks };
+}
+
+/** "media on Local, dns on edge": the stacks a secret is used by, for a sentence. */
+export const secretUseWords = (uses: SecretUse[]) => uses.map((u) => `${u.stack} on ${u.node_name || u.node}`);
+
+/** "a", "a and b", "a, b and c". */
+export function andList(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/**
+ * What a typed name is, for the hint under the Add a secret form's Name:
+ * empty, against the name rule, already stored, referenced but unset, a
+ * case-only twin of a known name, or new. Names are case-sensitive.
+ */
+export type SecretNameKind =
+  | { kind: 'empty' }
+  | { kind: 'invalid'; message: string }
+  | { kind: 'stored'; secret: StackSecret }
+  | { kind: 'wanted'; secret: StackSecret }
+  | { kind: 'twin'; secret: StackSecret }
+  | { kind: 'new' };
+
+/** The name rule in plain words, as one sentence. */
+export const SECRET_NAME_RULE = 'Use letters, digits, dots, dashes and underscores, starting with a letter or digit, up to 64 characters.';
+
+/** Why a name breaks the rule, or '' when it doesn't. */
+export function secretNameProblem(name: string): string {
+  if (SECRET_NAME_RE.test(name)) return '';
+  if (!name) return 'Type a name.';
+  if (name.length > 64) return `That’s ${name.length} characters. Names are up to 64.`;
+  if (!/^[A-Za-z0-9]/.test(name)) return `Start with a letter or digit, not “${name[0]}”.`;
+  const bad = [...new Set([...name].filter((c) => !/[A-Za-z0-9._-]/.test(c)))];
+  const shown = bad.map((c) => (c === ' ' ? 'spaces' : `“${c}”`));
+  return `${andList(shown)} can’t be in a name. ${SECRET_NAME_RULE}`;
+}
+
+export function secretNameKind(name: string, known: StackSecret[]): SecretNameKind {
+  if (!name) return { kind: 'empty' };
+  const problem = secretNameProblem(name);
+  if (problem) return { kind: 'invalid', message: problem };
+  const exact = known.find((s) => s.name === name);
+  if (exact) return exact.set ? { kind: 'stored', secret: exact } : { kind: 'wanted', secret: exact };
+  const twin = known.find((s) => s.name.toLowerCase() === name.toLowerCase());
+  return twin ? { kind: 'twin', secret: twin } : { kind: 'new' };
+}
 
 /** The current revision a `409 conflict` carries, at the top level or in `error`. */
 export function conflictRevision(err: unknown): number | undefined {
@@ -220,44 +305,161 @@ export const targetOf = (node: string, name: string) => `stack:${node}/${name}`;
 /** A whole-stack lifecycle action the stack's page offers (plan 16, wave 32a). */
 export interface LifecycleOffer {
   action: 'stack.update' | 'stack.stop' | 'stack.start' | 'stack.restart' | 'stack.redeploy' | 'stack.down' | 'stack.remove';
-  /** The button's word. */
+  /** The button's words. */
   text: string;
   tier: Tier;
-  /** The plan's label, and the button's accessible name. */
+  /** The plan's label, and the control's accessible name. It starts with `text` (WCAG 2.5.3, label in name). */
   label: string;
+  /** One line on what it does, and what it deploys: shown beside it. */
+  about: string;
+  /** Why it can't run here (the node's policy, or drift): shown, and the control is aria-disabled. */
+  blocked?: string;
+}
+
+/** Why a drifted stack's Update, Force re-deploy, Remove (and Start when down) wait: the hub refuses them. */
+export const DRIFT_BLOCKS = 'Accept the edits made outside Cha Dash first.';
+
+/** What lifecycleOffers reads: a stack's detail, or its list row (whose `draft` is a flag). */
+export type OfferInput = Pick<StackDetail, 'name' | 'managed' | 'protected' | 'status'> &
+  Partial<Pick<StackDetail, 'drift' | 'refuses' | 'path' | 'location'>> & { draft?: { revision: number } | boolean | null };
+
+/** What Force re-deploy ships: the saved draft, else the committed file. */
+export function redeploySource(d: { draft?: { revision: number } | boolean | null }): string {
+  if (d.draft && typeof d.draft === 'object') return `the saved draft (revision ${d.draft.revision})`;
+  return d.draft ? 'the saved draft' : 'the committed file';
 }
 
 /**
- * The lifecycle buttons for a stack's state: Update (pull its tags and
- * recreate what moved, the file unchanged) while it has containers, Stop while anything runs,
- * Start when it's stopped or down (down deploys its last commit), Restart
- * while it has containers, Force re-deploy while it has any (`stack.redeploy`:
- * the draft, else the committed file, every image pulled again and every
- * container recreated, through the gate), Take down while it has any, and
- * Remove always.
+ * The lifecycle actions for a stack's state: Update images (pull newer tags
+ * for the committed file and recreate what moved; never the draft) while it
+ * has containers, Stop while anything runs, Start when it's stopped or down
+ * (down deploys its last commit), Restart while it has containers, Force
+ * re-deploy while it has any (`stack.redeploy`: the draft, else the committed
+ * file, every image pulled again and every container recreated, through the
+ * gate), Take down while it has any, and Remove always.
+ *
+ * Each says what it does (`about`); with `unsaved`, the ones that deploy say
+ * the edits on screen aren't included. An action the node's policy refuses
+ * (`refuses`, from the hub) or the hub refuses on drift is `blocked`, with
+ * the reason, so the page shows it disabled instead of offering it to fail.
  * None for a stack Cha Dash doesn't manage, or its own.
  */
-export function lifecycleOffers(d: Pick<StackDetail, 'name' | 'managed' | 'protected' | 'status'>): LifecycleOffer[] {
+export function lifecycleOffers(d: OfferInput, opts: { unsaved?: boolean } = {}): LifecycleOffer[] {
   if (!d.managed || d.protected) return [];
   const n = d.name;
-  const out: LifecycleOffer[] = [];
   const has = d.status !== 'down';
-  if (has) out.push({ action: 'stack.update', text: 'Update', tier: 'T2', label: `Update ${n} (pull its images, recreate what moved)` });
-  if (d.status === 'running' || d.status === 'partial') out.push({ action: 'stack.stop', text: 'Stop', tier: 'T1', label: `Stop ${n}` });
-  if (d.status !== 'running') {
-    out.push({ action: 'stack.start', text: 'Start', tier: 'T1', label: d.status === 'down' ? `Start ${n} (deploys its last commit)` : `Start ${n}` });
+  const unsaved = opts.unsaved ? ' The edits on screen aren’t saved, so they aren’t part of it.' : '';
+  const from = redeploySource(d);
+  const out: LifecycleOffer[] = [];
+  const push = (o: LifecycleOffer, drifts = false): void => {
+    const why = d.refuses?.[o.action] ?? (drifts && d.drift ? DRIFT_BLOCKS : undefined);
+    out.push(why ? { ...o, blocked: why } : o);
+  };
+  if (has) {
+    const draft = d.draft ? ' The saved draft isn’t deployed.' : '';
+    push(
+      {
+        action: 'stack.update',
+        text: 'Update images',
+        tier: 'T2',
+        label: `Update images of ${n}: pull newer ones for the committed file, recreate what moved`,
+        about: `Pulls newer images for the committed file and recreates the containers whose image moved.${draft}${unsaved}`,
+      },
+      true,
+    );
   }
-  if (has) out.push({ action: 'stack.restart', text: 'Restart', tier: 'T1', label: `Restart ${n}` });
-  if (has) out.push({ action: 'stack.redeploy', text: 'Force re-deploy', tier: 'T2', label: `Force re-deploy ${n} (pull every image, recreate every container)` });
-  if (has) out.push({ action: 'stack.down', text: 'Take down', tier: 'T2', label: `Take ${n} down (its volumes stay)` });
-  out.push({ action: 'stack.remove', text: 'Remove', tier: 'T3', label: `Remove ${n}` });
+  if (d.status === 'running' || d.status === 'partial') {
+    push({ action: 'stack.stop', text: 'Stop', tier: 'T1', label: `Stop ${n}`, about: 'Stops its containers. They stay, so Start brings them back as they were.' });
+  }
+  if (d.status !== 'running') {
+    const down = d.status === 'down';
+    push(
+      {
+        action: 'stack.start',
+        text: 'Start',
+        tier: 'T1',
+        label: down ? `Start ${n} (deploys its last commit)` : `Start ${n}`,
+        about: down ? 'It has no containers, so Start deploys its last commit.' : 'Starts its stopped containers.',
+      },
+      down,
+    );
+  }
+  if (has) push({ action: 'stack.restart', text: 'Restart', tier: 'T1', label: `Restart ${n}`, about: 'Restarts every container, then waits for them to come back up.' });
+  if (has) {
+    push(
+      {
+        action: 'stack.redeploy',
+        text: 'Force re-deploy',
+        tier: 'T2',
+        label: `Force re-deploy ${n}: pull every image and recreate every container, from ${from}`,
+        about: `Pulls every image and recreates every container from ${from}, even with nothing changed.${unsaved}`,
+      },
+      true,
+    );
+  }
+  if (has) {
+    push({
+      action: 'stack.down',
+      text: 'Take down',
+      tier: 'T2',
+      label: `Take down ${n}: remove its containers and networks, keep its volumes`,
+      about: 'Removes its containers and networks. Its volumes stay, and Start brings it back from the last commit.',
+    });
+  }
+  const where = d.path ? ` ${d.path}` : '';
+  push(
+    {
+      action: 'stack.remove',
+      text: 'Remove',
+      tier: 'T3',
+      label: `Remove ${n}`,
+      about: d.location === 'external' ? `Takes it down and stops managing it. Its files stay${d.path ? ` at ${d.path}` : ''}.` : `Takes it down and deletes its folder${where} and everything in it.`,
+    },
+    true,
+  );
   return out;
 }
 
-/** stack.remove's params: the volumes go only with the name typed again. */
-export function removeParams(name: string, volumes: boolean, typed: string): { volumes?: true; confirm_volumes?: string } | null {
-  if (!volumes) return {};
-  return typed.trim() === name ? { volumes: true, confirm_volumes: typed.trim() } : null;
+/**
+ * stack.remove's params. The Remove dialog asks whether the named volumes go
+ * too; the typed confirm that follows (T3, the stack's name) is the one typed
+ * name, and its plan lists the volumes' deletion, so `confirm_volumes` (which
+ * the hub checks is the name) is filled in from it.
+ */
+export function removeParams(name: string, volumes: boolean): { volumes?: true; confirm_volumes?: string } {
+  return volumes ? { volumes: true, confirm_volumes: name } : {};
+}
+
+/**
+ * The bind-mount sources inside a stack's folder, as the compose file names
+ * them (`./config`, `.`): the data Remove deletes with the folder. Short
+ * syntax (`- ./data:/data`) and long syntax (`source: ./data`); an absolute
+ * source under `dir` counts too, written relative. Anything outside the
+ * folder, and named volumes, are left out.
+ */
+export function bindMountsInside(content: string, dir: string): string[] {
+  const root = dir.replace(/\/+$/, '');
+  const out: string[] = [];
+  const add = (raw: string): void => {
+    let src = raw.trim();
+    if (root && (src === root || src.startsWith(`${root}/`))) src = `.${src.slice(root.length)}`;
+    if (src !== '.' && !src.startsWith('./')) return;
+    src = src.replace(/\/+$/, '') || '.';
+    if (src.split('/').includes('..')) return;
+    if (!out.includes(src)) out.push(src);
+  };
+  for (const line of content.split('\n')) {
+    const short = /^\s*-\s*(['"]?)([^'"\s#]+)\1\s*(?:#.*)?$/.exec(line);
+    if (short) {
+      const v = short[2]!;
+      const i = v.indexOf(':');
+      if (i > 0) add(v.slice(0, i));
+      continue;
+    }
+    const long = /^\s*(?:-\s*)?source:\s*(['"]?)([^'"\s#]+)\1/.exec(line);
+    if (long) add(long[2]!);
+  }
+  return out;
 }
 
 export const PROTECTED_WORDS = 'Cha Dash’s own stack · view only';
@@ -293,7 +495,7 @@ export const KIND_WORDS: Record<HistoryKind, { label: string; glyph: GlyphKind }
   deploy: { label: 'deploy', glyph: 'check' },
   rollback: { label: 'rollback', glyph: 'attn' },
   adopt: { label: 'adopted', glyph: 'link' },
-  unadopt: { label: 'released', glyph: 'cross' },
+  unadopt: { label: 'stopped managing', glyph: 'cross' },
   accept: { label: 'accepted edits', glyph: 'ok' },
   'self-update': { label: 'self-update', glyph: 'check' },
   other: { label: 'change', glyph: 'off' },
@@ -336,11 +538,26 @@ export interface SecretBulk {
 }
 
 /**
- * Reads the bulk editor: one `name=value` per line, like a .env file. Blank
- * lines and `#` comments are skipped; `name=` with nothing after it leaves
- * that secret as it is (values are write-only, so the editor lists names
- * with empty values). A value is taken as typed, after the first `=`; one
- * wrapped in matching quotes loses them. The same name twice is an error.
+ * The bulk editor's paste box help, word for word what parseSecretBulk does.
+ * Keep the two in step: a test reads both.
+ */
+export const SECRET_BULK_HELP =
+  'One name=value per line, as in a .env file. Spaces around the = and around the value are dropped, and so is a # comment after a space. ' +
+  'Wrap a value in quotes, "like this" or \'like this\', to keep spaces or a #: what’s inside the quotes is kept exactly, backslashes too. ' +
+  'Blank lines, lines starting with #, and a leading “export” are skipped. A blank value leaves that secret as it is.';
+
+/**
+ * Reads pasted `name=value` lines the way a .env file reads (SECRET_BULK_HELP
+ * says the same in plain words):
+ *
+ * - blank lines and lines starting with `#` are skipped, and so is `export `;
+ * - the name is everything before the first `=`, trimmed;
+ * - an unquoted value is trimmed and ends at the first `#` after whitespace;
+ * - a value starting with `"` or `'` runs to the next quote of the same kind,
+ *   kept exactly (no escapes); only spaces or a `#` comment may follow;
+ * - `name=` with nothing after it leaves that secret as it is.
+ *
+ * Errors name the line and never repeat a value. The same name twice is an error.
  */
 export function parseSecretBulk(text: string): SecretBulk {
   const set: Record<string, string> = {};
@@ -355,10 +572,13 @@ export function parseSecretBulk(text: string): SecretBulk {
       errors.push({ line, message: 'Write it as name=value.' });
       return;
     }
-    const name = raw.slice(0, eq).trim().replace(/^export\s+/, '');
-    let value = raw.slice(eq + 1);
-    if (!SECRET_NAME_RE.test(name)) {
-      errors.push({ line, message: `“${name}” isn’t a valid name: letters, digits and . _ -, starting with a letter or digit; at most 64.` });
+    const name = raw
+      .slice(0, eq)
+      .trim()
+      .replace(/^export\s+/, '');
+    const problem = secretNameProblem(name);
+    if (problem) {
+      errors.push({ line, message: name ? `“${name}” isn’t a valid name. ${problem}` : 'There’s no name before the =.' });
       return;
     }
     if (seen.has(name)) {
@@ -366,12 +586,28 @@ export function parseSecretBulk(text: string): SecretBulk {
       return;
     }
     seen.add(name);
-    if (value.length >= 2 && (value[0] === '"' || value[0] === "'") && value.endsWith(value[0])) value = value.slice(1, -1);
+    const part = raw.slice(eq + 1);
+    const rest = part.trim();
+    let value: string;
+    const q = rest[0];
+    if (q === '"' || q === "'") {
+      const close = rest.indexOf(q, 1);
+      if (close < 0) {
+        errors.push({ line, message: `The quote before ${name}’s value isn’t closed.` });
+        return;
+      }
+      const after = rest.slice(close + 1).trim();
+      if (after && !after.startsWith('#')) {
+        errors.push({ line, message: `Only a # comment can follow ${name}’s closing quote.` });
+        return;
+      }
+      value = rest.slice(1, close);
+    } else {
+      // `a= #note` is a comment (whitespace before the #); `a=#x` is the value "#x".
+      const hash = part.search(/\s#/);
+      value = (hash < 0 ? part : part.slice(0, hash)).trim();
+    }
     if (value) set[name] = value;
   });
   return { set, errors };
 }
-
-/** The bulk editor's starting text: every stored name, value left blank. */
-export const secretBulkTemplate = (names: string[]) =>
-  ['# One name=value per line. Leave a value blank to keep what’s stored.', ...names.map((n) => `${n}=`)].join('\n') + '\n';

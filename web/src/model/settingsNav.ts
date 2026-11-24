@@ -28,7 +28,7 @@ export const PANES: Record<SettingsPane, PaneInfo> = {
   backups: { id: 'backups', label: 'Backup health', note: 'What in your home is backed up, and what’s stale.', keywords: 'backups coverage stale objectives pbs proxmox backup verify run now snapshot' },
   stacks: { id: 'stacks', label: 'Stacks', note: 'Compose stacks Cha Dash owns: deploy, roll back, secrets.', keywords: 'compose docker deploy rollback adopt git webhooks stack secrets env' },
   nodes: { id: 'nodes', label: 'Nodes', note: 'The Docker hosts Cha Dash can act on, and where it runs itself.', keywords: 'chadash-node agent host pair join token docker socket where cha dash runs' },
-  updates: { id: 'updates', label: 'Updates', note: 'Newer images, rollouts and maintenance windows.', keywords: 'image update upgrade rollout hold snooze maintenance window release notes self-update' },
+  updates: { id: 'updates', label: 'Updates', note: 'Newer images, rollouts and maintenance windows.', keywords: 'image update upgrade rollout hold snooze maintenance window release notes self-update update cha dash' },
   notifications: { id: 'notifications', label: 'Notifications', note: 'Where alerts go: this device, ntfy, webhooks.', keywords: 'push notify alerts phone device ntfy webhook email channels rules digest delivery log' },
   timeline: { id: 'timeline', label: 'Timeline', note: 'What happened, and when.', keywords: 'incidents history events health changes actions ran' },
   audit: { id: 'audit', label: 'Audit log', note: 'Who did what, in a chain that shows tampering.', keywords: 'audit log who did what actions events chain hash' },
