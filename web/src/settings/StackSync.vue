@@ -27,6 +27,7 @@ import { focusFirst } from '../lib/focus';
 import { useLeaveGuard } from '../lib/leave';
 import { StepUpCancelled } from '../stores/actions';
 import { useSession } from '../stores/session';
+import { useLive } from '../stores/live';
 import { useUi } from '../stores/ui';
 import HookSecret from './HookSecret.vue';
 import {
@@ -77,9 +78,11 @@ const props = withDefaults(
 const emit = defineEmits<{ changed: [sync: SyncView | null] }>();
 
 const ui = useUi();
+const live = useLive();
 const session = useSession();
 const uid = useId();
-const now = ref(Date.now());
+/** The hub's clock, not the browser's: the Demo Home's runs shifted. */
+const now = ref(live.now.value);
 
 const sync = ref<SyncView | null>(null);
 const status = ref<'loading' | 'ready' | 'error'>('loading');
@@ -89,7 +92,7 @@ async function load(): Promise<void> {
   try {
     sync.value = await getSync(props.node, props.stack);
     status.value = 'ready';
-    now.value = Date.now();
+    now.value = live.now.value;
     void watchCheck();
   } catch (err) {
     status.value = 'error';

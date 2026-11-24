@@ -248,6 +248,29 @@ go test ./sim -run TestSnapshots -update
 
 `go test ./sim` fails if a snapshot is out of date. Snapshots use `EncodeState` / `EncodeTimeline`: sorted keys, sorted items, one item per line, no HTML escaping.
 
+## Stacks
+
+Settings → Stacks has the Demo Home's stacks too. They aren't part of `sim/`: the world here is a pure function of time, and a stack changes when someone deploys it. `internal/demo` plays the node instead (`stacknode.go`, seeded by `stackseed.go`): a `nodes.Caller` that answers the `internal/stackproto` verbs from state it keeps in memory. The hub's real stacks service runs over it unchanged, so drafts, validate's plan and diff, the secrets' `used_by`, the policy's refusals, follows, webhooks and every stack action go through the same code as on a real hub.
+
+**Why a simulated node, not a demo handler.** A handler of its own would copy the stacks API's shapes and drift from them, and the demo would show what the demo does rather than what the hub does. Behind the real service, a page that works on the Demo Home works on a real hub, and the hub code is exercised every time someone tries it.
+
+| Node | What it holds |
+|---|---|
+| `rook` (the hub's host, on egret; root `/opt/stacks`; its policy allows everything, `remove` and `selfupdate` included) | `chadash`, the hub's own stack: view and diff only. `karakeep`: three services, updated to 0.31.0 at 09:02 (the `karakeep-api-changed` story; before 09:02, the day before), so rolling back shows the diff to 0.30.2. `paperless`: edited on rook outside Cha Dash (drift), with a `.env`. `linkding`: its `1.42` tag moved in the registry, so Update images has something to do. Running, not managed: `nextcloud` in `/srv/nextcloud` (relative binds, so Move rewrites two lines) and `homepage` in `/opt/homepage` |
+| `magpie` (the Unraid box; root `/mnt/user/appdata/stacks`; its policy leaves out `remove` and `selfupdate`, so Remove says how to allow it) | `media`: Sonarr, Radarr, Bazarr and Prowlarr, with alex's draft adding Recyclarr, which needs `radarr_api_key` (not set) and `sonarr_api_key` (set). `mealie`. Running, not managed: `immich` |
+
+The hub's side, in a store of its own: stack secrets with fake values (one, `gluetun_wireguard_key`, that nothing uses), the grants earlier deploys would have made, and a Forgejo webhook for `https://git.home.example/family/stacks.git`. The node reaches only that repository (branch `main`, with `media/`, `linkding/` and `mealie/compose.yaml`), so Follow git can be tried. The containers keep the Home Graph's names.
+
+**Sandboxed like the integrations.** The stacks service gets a database and vault of its own (`demo-stacks.db` in the data directory, deleted at start and at shutdown, with a key that's never written down), never the hub's. It's marked `Sandbox`, so each signed-in caller is copied into its users (syncs and hooks name their owner), and `Reseed` may wipe it. `POST /api/demo/reset` and the public demo's hourly restart (`Driver.OnRestart`) put the nodes, drafts, secrets and webhooks back and drop any follow.
+
+**What it simulates.** Validation reads enough compose for the node's messages (YAML errors with their line, a service without an image, secret reference syntax) and its guard (host binds, privileged, host namespaces, devices, `cap_add`; the node's private paths are refused). Plans compare each service with its container: create, recreate and pull for a new image, recreate for other text, remove. Deploys, rollbacks and lifecycle verbs stream their steps 0.7 s apart and commit like the node (`Deploy media: create recyclarr · by sam via web · t_…`). Every deploy passes its health gate. Logs are a few invented lines per container. Karakeep's alternative "Roll Karakeep back to 0.30.2" is `stack.rollback` on `app:karakeep`, not a stack: `Driver.GuardAlternatives` refuses it first, "The Demo Home doesn't run this one. Update the Karakeep integration instead.", as for any alternative the simulator doesn't run.
+
+Tests: `internal/demo/stacks_test.go` reads the story through the HTTP API, runs every action through the engine, checks a reset and the git remote; `cmd/chadash/demo_stacks_test.go` checks demo mode serves it from a private store and that `POST /api/demo/reset` restores it. `TestStackFixtures` writes the API's answers to `internal/demo/testdata/stacks/`, which `web/test/demo-stacks.test.ts` renders. Regenerate them after changing the seed:
+
+```sh
+go test ./internal/demo -run TestStackFixtures -update-stacks
+```
+
 ## Decisions
 
 - **The world is a pure function of time**, not a stepped state machine. This gives step-size independence, cheap `Skip`, history pre-rolled before t0, and `Fix` that only rewrites the future.
@@ -287,4 +310,5 @@ go test ./sim -run TestSnapshots -update
 - Other findings the integrations can raise: a job writing to `local`, guests no job covers (beyond sandbox), a failing `apt-get update`, secret-looking container labels, Traefik's plain-http credentials hint.
 - Read-only PVE token upgrade offers in the Inbox.
 - Arbitrary actions beyond each incident's suggested one (for example, actually rebooting wren in the demo). `BlastRadius` covers the confirm dialog.
+- Stacks and the Home Graph in step: stopping a stack changes the simulated node, not the containers the graph shows. Deploys that fail their health gate, and a node that goes offline.
 - A weekday schedule for the household, a repeat/loop mode, and a per-home time zone.

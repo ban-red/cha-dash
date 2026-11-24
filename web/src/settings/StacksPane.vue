@@ -12,8 +12,9 @@
  * Undo for 10 s). The list reloads when a stack task finishes. A row's
  * Stop or Start sits beside its link; stopping a stack this page reaches
  * Cha Dash through (the Home Graph says so: hubPathWords) asks first, since
- * its Undo couldn't reach the hub. A hub that doesn't serve stacks (the
- * Demo Home: GET /api/stacks is a 404) gets one note and nothing else.
+ * its Undo couldn't reach the hub. A hub that doesn't serve stacks (GET
+ * /api/stacks is a 404) gets one note and nothing else. The Demo Home
+ * serves them over a simulated node, and a note above the list says so.
  * Updating Cha Dash itself is in Settings → Updates.
  *
  * Its own chunk, with the editor and the secrets, loaded with the pane.
@@ -49,16 +50,17 @@ const detail = computed(() => {
 const creating = computed(() => v.value?.add === '');
 
 const nodes = ref<StackNode[]>([]);
-/** `absent`: the hub doesn't serve stacks (the Demo Home). */
+/** `absent`: the hub doesn't serve stacks. */
 const status = ref<'loading' | 'ready' | 'error' | 'absent'>('loading');
 const loadError = ref('');
-const now = ref(Date.now());
+/** The hub's clock, not the browser's: the Demo Home's runs shifted. */
+const now = ref(live.now.value);
 
 async function load(): Promise<void> {
   try {
     nodes.value = await listStacks();
     status.value = 'ready';
-    now.value = Date.now();
+    now.value = live.now.value;
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       status.value = 'absent';
@@ -68,11 +70,9 @@ async function load(): Promise<void> {
     loadError.value = hubWords(err, 'Stacks couldn’t be loaded.');
   }
 }
-const absentWords = computed(() =>
-  live.demo.value
-    ? 'Stacks aren’t part of the Demo Home. On your own hub, this is where you deploy compose files, keep each one in git and roll it back.'
-    : 'This hub doesn’t serve stacks, so there’s nothing to show here.',
-);
+const ABSENT_WORDS = 'This hub doesn’t serve stacks, so there’s nothing to show here.';
+/** The Demo Home's stacks run on a simulated node (internal/demo). */
+const DEMO_WORDS = 'In the Demo Home, rook and magpie are simulated nodes: deploying, stopping or rolling back changes only the simulation, and Reset in the banner puts every stack, draft and secret back.';
 
 /** Where the new-stack form opens: on a node, from that node's empty state. */
 const newPath = (node?: string) => (node ? `/settings/stacks/new?node=${encodeURIComponent(node)}` : '/settings/stacks/new');
@@ -153,7 +153,10 @@ onMounted(load);
 
       <div v-if="status === 'loading'" class="st-skel" aria-busy="true"><span class="skel"></span><span class="skel"></span><span class="skel"></span></div>
       <div v-else-if="status === 'absent'" class="st-note hatched sk-absent" role="note">
-        <Glyph kind="off" /><span>{{ absentWords }}</span>
+        <Glyph kind="off" /><span>{{ ABSENT_WORDS }}</span>
+      </div>
+      <div v-else-if="status === 'ready' && live.demo.value" class="st-note hatched sk-demo" role="note">
+        <Glyph kind="off" /><span>{{ DEMO_WORDS }}</span>
       </div>
       <div v-else-if="status === 'error'" class="st-note bad" role="alert">
         <Glyph kind="down" /><span>{{ loadError }}</span>

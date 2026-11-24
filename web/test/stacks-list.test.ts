@@ -4,7 +4,7 @@
  * from the link; Stop asking first for a stack this page reaches Cha Dash
  * through (hubPathWords, from the Home Graph); a new stack's draft that isn't
  * "down"; node names a level below the sections; New stack on the node whose
- * empty state it's in; one note on the Demo Home; Move's review saying what
+ * empty state it's in; one note on a hub without stacks; Move's review saying what
  * Undo does; and Update Cha Dash, in Updates, offering Reload once it
  * succeeds. The stack page and the webhook and secret sections are stubs
  * here: their own tests cover them.
@@ -274,13 +274,13 @@ describe('hubPathWords', () => {
 });
 
 describe('Settings → Stacks on a hub without stacks', () => {
-  it('the Demo Home gets one plain note, no alerts, and no webhooks or secrets', async () => {
+  it('gets one plain note, no alerts, and no webhooks or secrets', async () => {
     fakeFetch({});
     const h = open('/settings/stacks', { demo: true });
     const w = h.mountIn(StacksPane);
     await settle();
     expect(w.findAll('.st-note')).toHaveLength(1);
-    expect(text(w.find('.st-note').text())).toBe('Stacks aren’t part of the Demo Home. On your own hub, this is where you deploy compose files, keep each one in git and roll it back.');
+    expect(text(w.find('.st-note').text())).toBe('This hub doesn’t serve stacks, so there’s nothing to show here.');
     expect(w.find('[role="alert"]').exists()).toBe(false);
     expect(w.text()).not.toContain('no such endpoint');
     expect(w.text()).not.toContain('Try again');

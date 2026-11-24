@@ -1,0 +1,109 @@
+{
+  "also_managed_by": [],
+  "content": "# The *arr apps. Plex, Jellyfin and qBittorrent stay Unraid templates.\nservices:\n  bazarr:\n    image: lscr.io/linuxserver/bazarr:latest\n    container_name: bazarr\n    restart: unless-stopped\n    environment:\n      PUID: \"99\"\n      PGID: \"100\"\n      TZ: Europe/London\n    ports:\n      - \"6767:6767\"\n    volumes:\n      - ./bazarr:/config\n      - /mnt/user/media:/media\n  prowlarr:\n    image: lscr.io/linuxserver/prowlarr:latest\n    container_name: prowlarr\n    restart: unless-stopped\n    environment:\n      PUID: \"99\"\n      PGID: \"100\"\n      TZ: Europe/London\n    ports:\n      - \"9696:9696\"\n    volumes:\n      - ./prowlarr:/config\n      - /mnt/user/media:/media\n  radarr:\n    image: lscr.io/linuxserver/radarr:latest\n    container_name: radarr\n    restart: unless-stopped\n    environment:\n      PUID: \"99\"\n      PGID: \"100\"\n      TZ: Europe/London\n    ports:\n      - \"7878:7878\"\n    volumes:\n      - ./radarr:/config\n      - /mnt/user/media:/media\n  sonarr:\n    image: lscr.io/linuxserver/sonarr:latest\n    container_name: sonarr\n    restart: unless-stopped\n    environment:\n      PUID: \"99\"\n      PGID: \"100\"\n      TZ: Europe/London\n    ports:\n      - \"8989:8989\"\n    volumes:\n      - ./sonarr:/config\n      - /mnt/user/media:/media\n",
+  "draft": {
+    "content": "# The *arr apps. Plex, Jellyfin and qBittorrent stay Unraid templates.\nservices:\n  bazarr:\n    image: lscr.io/linuxserver/bazarr:latest\n    container_name: bazarr\n    restart: unless-stopped\n    environment:\n      PUID: \"99\"\n      PGID: \"100\"\n      TZ: Europe/London\n    ports:\n      - \"6767:6767\"\n    volumes:\n      - ./bazarr:/config\n      - /mnt/user/media:/media\n  prowlarr:\n    image: lscr.io/linuxserver/prowlarr:latest\n    container_name: prowlarr\n    restart: unless-stopped\n    environment:\n      PUID: \"99\"\n      PGID: \"100\"\n      TZ: Europe/London\n    ports:\n      - \"9696:9696\"\n    volumes:\n      - ./prowlarr:/config\n      - /mnt/user/media:/media\n  radarr:\n    image: lscr.io/linuxserver/radarr:latest\n    container_name: radarr\n    restart: unless-stopped\n    environment:\n      PUID: \"99\"\n      PGID: \"100\"\n      TZ: Europe/London\n    ports:\n      - \"7878:7878\"\n    volumes:\n      - ./radarr:/config\n      - /mnt/user/media:/media\n  sonarr:\n    image: lscr.io/linuxserver/sonarr:latest\n    container_name: sonarr\n    restart: unless-stopped\n    environment:\n      PUID: \"99\"\n      PGID: \"100\"\n      TZ: Europe/London\n    ports:\n      - \"8989:8989\"\n    volumes:\n      - ./sonarr:/config\n      - /mnt/user/media:/media\n  recyclarr:\n    image: ghcr.io/recyclarr/recyclarr:7.4\n    container_name: recyclarr\n    restart: unless-stopped\n    volumes:\n      - ./recyclarr:/config\n    environment:\n      TZ: Europe/London\n      SONARR_API_KEY: ${secret:sonarr_api_key}\n      RADARR_API_KEY: ${secret:radarr_api_key}\n",
+    "revision": 1,
+    "source": "web",
+    "updated_at": "2026-10-03T14:05:00Z",
+    "updated_by": "alex"
+  },
+  "drift": false,
+  "env": {
+    "keys": [],
+    "present": false
+  },
+  "exists": true,
+  "file": "compose.yaml",
+  "head": {
+    "at": "2026-09-19T11:20:00Z",
+    "author": "sam",
+    "commit": "c5798086dafc62084eafc1e16cf70d8c699349fa",
+    "kind": "deploy",
+    "short": "c579808",
+    "subject": "Deploy media: create bazarr · by sam via web"
+  },
+  "history": [
+    {
+      "at": "2026-09-19T11:20:00Z",
+      "author": "sam",
+      "commit": "c5798086dafc62084eafc1e16cf70d8c699349fa",
+      "kind": "deploy",
+      "short": "c579808",
+      "subject": "Deploy media: create bazarr · by sam via web"
+    },
+    {
+      "at": "2026-07-05T21:00:00Z",
+      "author": "sam",
+      "commit": "dfaea3a3be4ee52309dac0978a2d82c8d1b2c3f6",
+      "kind": "adopt",
+      "short": "dfaea3a",
+      "subject": "Adopt media in place · by sam via web"
+    }
+  ],
+  "location": "root",
+  "managed": true,
+  "meta": {},
+  "moved_from": null,
+  "name": "media",
+  "node": "magpie",
+  "path": "/mnt/user/appdata/stacks/media",
+  "protected": false,
+  "protected_reason": null,
+  "refuses": {
+    "stack.remove": "magpie's policy doesn't allow stacks.remove. Add remove to stacks.allow in its policy.yaml to turn it on."
+  },
+  "secrets": [
+    {
+      "name": "radarr_api_key",
+      "set": false
+    },
+    {
+      "name": "sonarr_api_key",
+      "set": true
+    }
+  ],
+  "services": [
+    {
+      "container": "bazarr",
+      "health": "none",
+      "image": "lscr.io/linuxserver/bazarr:latest",
+      "name": "bazarr",
+      "restarts": 0,
+      "state": "running"
+    },
+    {
+      "container": "prowlarr",
+      "health": "none",
+      "image": "lscr.io/linuxserver/prowlarr:latest",
+      "name": "prowlarr",
+      "restarts": 0,
+      "state": "running"
+    },
+    {
+      "container": "radarr",
+      "health": "none",
+      "image": "lscr.io/linuxserver/radarr:latest",
+      "name": "radarr",
+      "restarts": 0,
+      "state": "running"
+    },
+    {
+      "container": "sonarr",
+      "health": "none",
+      "image": "lscr.io/linuxserver/sonarr:latest",
+      "name": "sonarr",
+      "restarts": 0,
+      "state": "running"
+    }
+  ],
+  "status": "running",
+  "sync": null,
+  "untracked": [
+    "bazarr/",
+    "prowlarr/",
+    "radarr/",
+    "sonarr/"
+  ],
+  "volumes": []
+}

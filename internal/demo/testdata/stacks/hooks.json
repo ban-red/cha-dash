@@ -1,0 +1,16 @@
+{
+  "hooks": [
+    {
+      "branch": "main",
+      "created_at": "2026-10-03T14:05:00Z",
+      "created_by": null,
+      "failures": 0,
+      "id": "whk_demohomefamilystacksmain22",
+      "last_used_at": null,
+      "path": "/api/hooks/whk_demohomefamilystacksmain22",
+      "sender": "forgejo",
+      "syncs": [],
+      "url": "https://git.home.example/family/stacks"
+    }
+  ]
+}

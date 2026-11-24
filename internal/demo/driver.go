@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -91,6 +92,8 @@ type Driver struct {
 	label  string        // local mode: the local zone's abbreviation, "MDT"
 	mirror *mirror
 	start0 time.Time // sim0 when the driver started, for Restart
+
+	restarted []func() error // OnRestart's, run after each Restart
 }
 
 // New builds the simulator at its starting moment and loads it into t. It
@@ -126,6 +129,21 @@ func New(t *topics.Set, opts Options) (*Driver, error) {
 // incident as it was then and every fix undone, and publishes it. Tasks
 // still verifying a fix time out against the new day.
 func (d *Driver) Restart() error {
+	if err := d.restart(); err != nil {
+		return err
+	}
+	// Outside the lock: a hook reads the clock (Now).
+	d.mu.Lock()
+	hooks := slices.Clone(d.restarted)
+	d.mu.Unlock()
+	var errs []error
+	for _, f := range hooks {
+		errs = append(errs, f())
+	}
+	return errors.Join(errs...)
+}
+
+func (d *Driver) restart() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	wall := d.clock()
@@ -134,6 +152,15 @@ func (d *Driver) Restart() error {
 		d.sim0, d.shown, d.label = localStart(wall, d.opts.Zone, d.opts.At)
 	}
 	return d.reset(d.simTime(wall))
+}
+
+// OnRestart runs f after each Restart (the admin's reset, and the public
+// demo's hourly one): the Demo Home's stacks put back what visitors
+// changed. Call it before Run.
+func (d *Driver) OnRestart(f func() error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.restarted = append(d.restarted, f)
 }
 
 // localStart picks the simulated start for local mode: the moment at time

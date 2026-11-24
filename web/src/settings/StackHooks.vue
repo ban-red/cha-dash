@@ -19,6 +19,7 @@ import { useLeaveGuard } from '../lib/leave';
 import { navigate, stackPath } from '../lib/router';
 import { StepUpCancelled } from '../stores/actions';
 import { useSession } from '../stores/session';
+import { useLive } from '../stores/live';
 import { useUi } from '../stores/ui';
 import { copyText } from './recipe';
 import HookSecret from './HookSecret.vue';
@@ -46,9 +47,11 @@ import UiButton from '../ui/Button.vue';
 import UiField from '../ui/Field.vue';
 
 const ui = useUi();
+const live = useLive();
 const session = useSession();
 const uid = useId();
-const now = ref(Date.now());
+/** The hub's clock, not the browser's: the Demo Home's runs shifted. */
+const now = ref(live.now.value);
 
 const hooks = ref<HookView[]>([]);
 const status = ref<'loading' | 'ready' | 'error'>('loading');
@@ -58,7 +61,7 @@ async function load(): Promise<void> {
   try {
     hooks.value = await listHooks();
     status.value = 'ready';
-    now.value = Date.now();
+    now.value = live.now.value;
   } catch (err) {
     status.value = 'error';
     loadError.value = hubWords(err, 'Webhooks couldn’t be loaded.');

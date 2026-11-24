@@ -1,0 +1,140 @@
+{
+  "diff": [
+    {
+      "op": "…",
+      "text": "51 unchanged lines"
+    },
+    {
+      "op": " ",
+      "text": "    volumes:"
+    },
+    {
+      "op": " ",
+      "text": "      - ./sonarr:/config"
+    },
+    {
+      "op": " ",
+      "text": "      - /mnt/user/media:/media"
+    },
+    {
+      "op": "+",
+      "text": "  recyclarr:"
+    },
+    {
+      "op": "+",
+      "text": "    image: ghcr.io/recyclarr/recyclarr:7.4"
+    },
+    {
+      "op": "+",
+      "text": "    container_name: recyclarr"
+    },
+    {
+      "op": "+",
+      "text": "    restart: unless-stopped"
+    },
+    {
+      "op": "+",
+      "text": "    volumes:"
+    },
+    {
+      "op": "+",
+      "text": "      - ./recyclarr:/config"
+    },
+    {
+      "op": "+",
+      "text": "    environment:"
+    },
+    {
+      "op": "+",
+      "text": "      TZ: Europe/London"
+    },
+    {
+      "op": "+",
+      "text": "      SONARR_API_KEY: ${secret:sonarr_api_key}"
+    },
+    {
+      "op": "+",
+      "text": "      RADARR_API_KEY: ${secret:radarr_api_key}"
+    }
+  ],
+  "messages": [
+    {
+      "line": 3,
+      "message": "bazarr binds the host path /mnt/user/media: root-equivalent on this host. Whoever can deploy this file controls the host; a node's policy can deny it (stacks.deny: host_binds).",
+      "service": "bazarr",
+      "severity": "warning"
+    },
+    {
+      "line": 16,
+      "message": "prowlarr binds the host path /mnt/user/media: root-equivalent on this host. Whoever can deploy this file controls the host; a node's policy can deny it (stacks.deny: host_binds).",
+      "service": "prowlarr",
+      "severity": "warning"
+    },
+    {
+      "line": 29,
+      "message": "radarr binds the host path /mnt/user/media: root-equivalent on this host. Whoever can deploy this file controls the host; a node's policy can deny it (stacks.deny: host_binds).",
+      "service": "radarr",
+      "severity": "warning"
+    },
+    {
+      "line": 42,
+      "message": "sonarr binds the host path /mnt/user/media: root-equivalent on this host. Whoever can deploy this file controls the host; a node's policy can deny it (stacks.deny: host_binds).",
+      "service": "sonarr",
+      "severity": "warning"
+    },
+    {
+      "message": "radarr_api_key isn't set yet. Deploy needs it.",
+      "severity": "warning"
+    }
+  ],
+  "ok": true,
+  "plan": {
+    "changed": true,
+    "downtime_s": 0,
+    "head": "c5798086dafc62084eafc1e16cf70d8c699349fa",
+    "root_equivalent": [
+      "bazarr binds the host path /mnt/user/media",
+      "prowlarr binds the host path /mnt/user/media",
+      "radarr binds the host path /mnt/user/media",
+      "sonarr binds the host path /mnt/user/media"
+    ],
+    "services": [
+      {
+        "action": "unchanged",
+        "image": "lscr.io/linuxserver/bazarr:latest",
+        "name": "bazarr"
+      },
+      {
+        "action": "unchanged",
+        "image": "lscr.io/linuxserver/prowlarr:latest",
+        "name": "prowlarr"
+      },
+      {
+        "action": "unchanged",
+        "image": "lscr.io/linuxserver/radarr:latest",
+        "name": "radarr"
+      },
+      {
+        "action": "create",
+        "image": "ghcr.io/recyclarr/recyclarr:7.4",
+        "name": "recyclarr",
+        "pull": true
+      },
+      {
+        "action": "unchanged",
+        "image": "lscr.io/linuxserver/sonarr:latest",
+        "name": "sonarr"
+      }
+    ]
+  },
+  "secrets": [
+    {
+      "name": "radarr_api_key",
+      "set": false
+    },
+    {
+      "name": "sonarr_api_key",
+      "set": true
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "nodes": [
+    {
+      "detected": [
+        {
+          "adoptable": true,
+          "config_files": [
+            "/mnt/user/appdata/immich/docker-compose.yml"
+          ],
+          "moveable": true,
+          "name": "immich",
+          "path": "/mnt/user/appdata/immich",
+          "running": 1,
+          "services": 1,
+          "status": "running"
+        }
+      ],
+      "error": null,
+      "name": "magpie",
+      "node": "magpie",
+      "online": true,
+      "root": "/mnt/user/appdata/stacks",
+      "stacks": [
+        {
+          "also_managed_by": [],
+          "draft": false,
+          "drift": false,
+          "file": "compose.yaml",
+          "head": {
+            "at": "2026-07-20T17:45:00Z",
+            "author": "alex",
+            "commit": "1fe1afbc4a2bf8511e73c5508613267fd4aae70f",
+            "kind": "adopt",
+            "short": "1fe1afb",
+            "subject": "Adopt mealie in place · by alex via web"
+          },
+          "location": "root",
+          "name": "mealie",
+          "path": "/mnt/user/appdata/stacks/mealie",
+          "protected": false,
+          "running": 1,
+          "services": 1,
+          "status": "running"
+        },
+        {
+          "also_managed_by": [],
+          "draft": true,
+          "drift": false,
+          "file": "compose.yaml",
+          "head": {
+            "at": "2026-09-19T11:20:00Z",
+            "author": "sam",
+            "commit": "c5798086dafc62084eafc1e16cf70d8c699349fa",
+            "kind": "deploy",
+            "short": "c579808",
+            "subject": "Deploy media: create bazarr · by sam via web"
+          },
+          "location": "root",
+          "name": "media",
+          "path": "/mnt/user/appdata/stacks/media",
+          "protected": false,
+          "running": 4,
+          "services": 4,
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "detected": [
+        {
+          "adoptable": true,
+          "config_files": [
+            "/opt/homepage/docker-compose.yml"
+          ],
+          "moveable": true,
+          "name": "homepage",
+          "path": "/opt/homepage",
+          "running": 1,
+          "services": 1,
+          "status": "running"
+        },
+        {
+          "adoptable": true,
+          "config_files": [
+            "/srv/nextcloud/compose.yaml"
+          ],
+          "moveable": true,
+          "name": "nextcloud",
+          "path": "/srv/nextcloud",
+          "running": 2,
+          "services": 2,
+          "status": "running"
+        }
+      ],
+      "error": null,
+      "name": "rook",
+      "node": "rook",
+      "online": true,
+      "root": "/opt/stacks",
+      "stacks": [
+        {
+          "also_managed_by": [],
+          "draft": false,
+          "drift": false,
+          "file": "compose.yaml",
+          "head": {
+            "at": "2026-08-19T20:10:00Z",
+            "author": "sam",
+            "commit": "6b58ceb71395d70b67133e763a7865eb4818bd81",
+            "kind": "adopt",
+            "short": "6b58ceb",
+            "subject": "Adopt chadash in place · by sam via web"
+          },
+          "location": "root",
+          "name": "chadash",
+          "path": "/opt/stacks/chadash",
+          "protected": true,
+          "running": 1,
+          "services": 1,
+          "status": "running"
+        },
+        {
+          "also_managed_by": [],
+          "draft": false,
+          "drift": false,
+          "file": "compose.yaml",
+          "head": {
+            "at": "2026-10-03T09:02:00Z",
+            "author": "alex",
+            "commit": "28ea9698feea285d2a73e5d2d73efd204945db2c",
+            "kind": "deploy",
+            "short": "28ea969",
+            "subject": "Deploy karakeep: recreate web · by alex via web"
+          },
+          "location": "root",
+          "name": "karakeep",
+          "path": "/opt/stacks/karakeep",
+          "protected": false,
+          "running": 3,
+          "services": 3,
+          "status": "running"
+        },
+        {
+          "also_managed_by": [],
+          "draft": false,
+          "drift": false,
+          "file": "compose.yaml",
+          "head": {
+            "at": "2026-09-03T18:40:00Z",
+            "author": "sam",
+            "commit": "6f2709bdc394e073db90fcffac1c426d1ecf8ae6",
+            "kind": "adopt",
+            "short": "6f2709b",
+            "subject": "Adopt linkding in place · by sam via web"
+          },
+          "location": "root",
+          "name": "linkding",
+          "path": "/opt/stacks/linkding",
+          "protected": false,
+          "running": 1,
+          "services": 1,
+          "status": "running"
+        },
+        {
+          "also_managed_by": [],
+          "draft": false,
+          "drift": true,
+          "file": "compose.yaml",
+          "head": {
+            "at": "2026-08-04T10:15:00Z",
+            "author": "sam",
+            "commit": "fddafd07fe59a4dc709d648583b048fe38cdda6f",
+            "kind": "adopt",
+            "short": "fddafd0",
+            "subject": "Adopt paperless in place · by sam via web"
+          },
+          "location": "root",
+          "name": "paperless",
+          "path": "/opt/stacks/paperless",
+          "protected": false,
+          "running": 2,
+          "services": 2,
+          "status": "running"
+        }
+      ]
+    }
+  ]
+}

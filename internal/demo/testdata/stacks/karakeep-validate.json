@@ -1,0 +1,42 @@
+{
+  "diff": [
+    {
+      "op": "…",
+      "text": "29 unchanged lines"
+    }
+  ],
+  "messages": [],
+  "ok": true,
+  "plan": {
+    "changed": false,
+    "downtime_s": 0,
+    "head": "28ea9698feea285d2a73e5d2d73efd204945db2c",
+    "services": [
+      {
+        "action": "unchanged",
+        "image": "gcr.io/zenika-hub/alpine-chrome:124",
+        "name": "chrome"
+      },
+      {
+        "action": "unchanged",
+        "image": "getmeili/meilisearch:v1.13.3",
+        "name": "meilisearch"
+      },
+      {
+        "action": "unchanged",
+        "image": "ghcr.io/karakeep-app/karakeep:0.31.0",
+        "name": "web"
+      }
+    ]
+  },
+  "secrets": [
+    {
+      "name": "karakeep_meili_key",
+      "set": true
+    },
+    {
+      "name": "karakeep_nextauth_secret",
+      "set": true
+    }
+  ]
+}

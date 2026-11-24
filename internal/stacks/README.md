@@ -130,6 +130,12 @@ A hook (`hooks.go`) belongs to a remote (normalized) and a branch, never a stack
 - The secret (`stackhook/<id>` in the vault, 256 bits as hex) is answered once, when the hook is made or rotated. Rotating it invalidates the old one at once. `/api/stacks/hooks` is never gzipped (BREACH; `internal/server`'s `noCompress`).
 - Making a hook with `deploy_on_push` switches only the caller's own syncs on that remote and branch, and with `only` just the ones listed (the form has a checkbox per stack); the response lists other admins' as `not_switched`, and the web says so.
 
+## The Demo Home's sandbox
+
+`Options.Sandbox` says Store and Vault are a private copy, not the hub's: the Demo Home's (`internal/demo`, stacks.go), whose Caller is a simulated node. Two things change (`sandbox.go`):
+- `Register` copies each signed-in caller into the store's `users` (as an admin row: the role isn't read here), so `stack_syncs.owner_id` and `stack_hooks.created_by` can name them and the hooks list shows who made one. A sync's owner is still checked against the hub's own users.
+- `Reseed(ctx, Seed)` deletes every draft, grant, sync, hook and `stacks/`, `stacksync/` and `stackhook/` vault entry, then writes the seed's drafts, secrets, grants and hooks. A service without `Sandbox` refuses it (`ErrNotSandboxed`).
+
 ## Tests
 
 `sync_test.go` plays the syncer through a table of states (a new tip, the same tip, a rejected tip, drift, held, an owner demoted or deleted, a newer tip during a pending approval, a secret outside the allowlist, a rollback by hand), with a fake remote in place of `stack.remote.check` and `stack.fetch` (the node's own tests fetch from a real repository). `hooks_test.go` has signature vectors for all five senders, the wrong secret, another sender's header, replay and a stale timestamp, one hook triggering syncs on two nodes and none on another branch, and `FuzzHookVerify`.

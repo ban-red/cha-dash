@@ -1,0 +1,56 @@
+{
+  "also_managed_by": [],
+  "content": "# Cha Dash itself. It updates its own image (Settings → Updates).\nservices:\n  chadash:\n    image: ghcr.io/ban-red/chadash:0.5.0\n    container_name: chadash\n    restart: unless-stopped\n    ports:\n      - \"8080:8080\"\n    volumes:\n      - chadash-data:/data\nvolumes:\n  chadash-data:\n",
+  "draft": null,
+  "drift": false,
+  "env": {
+    "keys": [],
+    "present": false
+  },
+  "exists": true,
+  "file": "compose.yaml",
+  "head": {
+    "at": "2026-08-19T20:10:00Z",
+    "author": "sam",
+    "commit": "6b58ceb71395d70b67133e763a7865eb4818bd81",
+    "kind": "adopt",
+    "short": "6b58ceb",
+    "subject": "Adopt chadash in place · by sam via web"
+  },
+  "history": [
+    {
+      "at": "2026-08-19T20:10:00Z",
+      "author": "sam",
+      "commit": "6b58ceb71395d70b67133e763a7865eb4818bd81",
+      "kind": "adopt",
+      "short": "6b58ceb",
+      "subject": "Adopt chadash in place · by sam via web"
+    }
+  ],
+  "location": "root",
+  "managed": true,
+  "meta": {},
+  "moved_from": null,
+  "name": "chadash",
+  "node": "rook",
+  "path": "/opt/stacks/chadash",
+  "protected": true,
+  "protected_reason": "This is Cha Dash's own stack. It can be viewed and diffed here, not deployed: Cha Dash changes its own image by self-update (Update Cha Dash) instead.",
+  "secrets": [],
+  "services": [
+    {
+      "container": "chadash",
+      "health": "none",
+      "image": "ghcr.io/ban-red/chadash:0.5.0",
+      "name": "chadash",
+      "restarts": 0,
+      "state": "running"
+    }
+  ],
+  "status": "running",
+  "sync": null,
+  "untracked": [],
+  "volumes": [
+    "chadash_chadash-data"
+  ]
+}

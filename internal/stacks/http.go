@@ -49,6 +49,10 @@ const maxBody = 768 << 10
 //
 // Deploying, rolling back and adopting are actions (POST /api/actions/plan).
 func (s *Service) Register(mux *http.ServeMux, session func(http.Handler) http.Handler) {
+	if s.sandbox {
+		attach := session
+		session = func(h http.Handler) http.Handler { return attach(s.mirrorUsers(h)) }
+	}
 	mux.Handle("GET /api/stacks", session(http.HandlerFunc(s.handleList)))
 	mux.Handle("GET /api/stacks/secrets", session(http.HandlerFunc(s.handleSecrets)))
 	mux.Handle("PUT /api/stacks/secrets", session(http.HandlerFunc(s.handlePutSecrets)))

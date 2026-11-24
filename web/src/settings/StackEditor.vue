@@ -43,6 +43,7 @@ import { useLeaveGuard } from '../lib/leave';
 import { navigate, route, settingsPath, stackPath } from '../lib/router';
 import type { Task } from '../model/types';
 import { StepUpCancelled } from '../stores/actions';
+import { useLive } from '../stores/live';
 import { useUi } from '../stores/ui';
 import {
   DRIFT_BLOCKS,
@@ -105,8 +106,10 @@ const props = withDefaults(
 const emit = defineEmits<{ retry: [] }>();
 
 const ui = useUi();
+const live = useLive();
 const uid = useId();
-const now = ref(Date.now());
+/** The hub's clock, not the browser's: the Demo Home's runs shifted. */
+const now = ref(live.now.value);
 
 // ── loading ──
 
@@ -130,7 +133,7 @@ async function load(opts: { reset?: boolean } = {}): Promise<void> {
     detail.value = await getStack(props.node, props.name);
     if (!keep) content.value = base.value;
     status.value = 'ready';
-    now.value = Date.now();
+    now.value = live.now.value;
   } catch (err) {
     status.value = 'error';
     loadCode.value = err instanceof ApiError ? err.code : '';
@@ -452,7 +455,7 @@ async function readTheirs(): Promise<void> {
   try {
     const d = await getStack(props.node, props.name);
     theirs.value = d.draft ? { by: d.draft.updated_by, at: d.draft.updated_at } : undefined;
-    now.value = Date.now();
+    now.value = live.now.value;
   } catch {
     // The note says enough without a name.
   }

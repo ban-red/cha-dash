@@ -69,6 +69,11 @@ type Options struct {
 	// Nil reads them from Caller when it's the nodes hub; nil there too
 	// means the hub can't know, and nothing is refused ahead of time.
 	Verbs func(ctx context.Context, node string) []nodeproto.VerbInfo
+	// Sandbox says Store and Vault are a private copy, not the hub's own
+	// (the Demo Home's, internal/demo): Reseed may wipe them, and each
+	// signed-in caller is copied into Store's users so syncs and hooks can
+	// name their owner.
+	Sandbox bool
 }
 
 // Service is the stacks API and actions.
@@ -83,6 +88,7 @@ type Service struct {
 	now     func() time.Time
 	timeout time.Duration
 	verbs   func(ctx context.Context, node string) []nodeproto.VerbInfo
+	sandbox bool
 	// Audit records secret changes (names only, never values). Set by the
 	// server; nil records nothing.
 	Audit *authz.Recorder
@@ -105,7 +111,7 @@ func New(o Options) (*Service, error) {
 		return nil, errors.New("stacks: Store, Caller and Nodes are required")
 	}
 	s := &Service{st: o.Store, vault: o.Vault, caller: o.Caller, nodes: o.Nodes, graph: o.Graph, inbox: o.Inbox, log: o.Log, now: o.Now, timeout: o.CallTimeout,
-		proxies: o.Proxies, verbs: o.Verbs}
+		proxies: o.Proxies, verbs: o.Verbs, sandbox: o.Sandbox}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}

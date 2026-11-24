@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -146,6 +147,9 @@ type app struct {
 	// CHADASH_HISTORY is off, and in demo mode.
 	history      *history.Recorder
 	historyStore *store.Store
+	// demoStacks is the Demo Home's stacks and their private store; nil
+	// outside demo mode.
+	demoStacks *demo.Stacks
 
 	stop context.CancelFunc // ends the background work below
 	bg   sync.WaitGroup     // the demo driver or the inbox clock, and the correlator
@@ -447,11 +451,25 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *app, e
 		return nil, err
 	}
 
-	// Owned stacks on the nodes. Not in demo mode: the Demo Home has no
-	// nodes, and its scripted fixes (stack.rollback among them) are the
-	// actions there.
+	// Owned stacks on the nodes. In demo mode, the Demo Home's: the same
+	// service over a simulated node, with its drafts, secrets and hooks in a
+	// private store that a reset puts back (internal/demo, stacks.go).
 	var stk *stacks.Service
-	if !cfg.Demo {
+	var demoStacks *demo.Stacks
+	if cfg.Demo {
+		demoStacks, err = demo.NewStacks(ctx, demo.StacksOptions{Path: filepath.Join(cfg.DataDir, "demo-stacks.db"), Now: drv.Now,
+			Graph: g, Inbox: tp.Inbox, Log: log.With("component", "stacks"), Pace: demo.DefaultStackPace})
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err != nil {
+				demoStacks.Close()
+			}
+		}()
+		drv.OnRestart(func() error { return demoStacks.Reset(context.Background()) })
+		stk = demoStacks.Service
+	} else {
 		stk, err = stacks.New(stacks.Options{Store: st, Vault: v, Caller: nodeHub, Graph: g, Inbox: tp.Inbox, Log: log.With("component", "stacks"), Proxies: proxies, Now: clk.Now,
 			Nodes: func(ctx context.Context) ([]stacks.Node, error) {
 				list, err := nodeHub.List(ctx)
@@ -469,13 +487,20 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *app, e
 		if err != nil {
 			return nil, err
 		}
-		if err := actions.Register(stacks.ActionSource, stk.Actions()...); err != nil {
-			return nil, err
-		}
-		// Fleet stacks (wave 14): stack.move and chadash.update.
-		if err := actions.Register(stacks.FleetSource, stk.FleetActions()...); err != nil {
-			return nil, err
-		}
+	}
+	stackDefs, fleetDefs := stk.Actions(), stk.FleetActions()
+	if drv != nil {
+		// An incident's alternative that shares a stack action's ID (Karakeep's
+		// stack.rollback on app:karakeep) is refused plainly: the simulator
+		// doesn't run alternatives.
+		stackDefs, fleetDefs = drv.GuardAlternatives(stackDefs), drv.GuardAlternatives(fleetDefs)
+	}
+	if err := actions.Register(stacks.ActionSource, stackDefs...); err != nil {
+		return nil, err
+	}
+	// Fleet stacks (wave 14): stack.move and chadash.update.
+	if err := actions.Register(stacks.FleetSource, fleetDefs...); err != nil {
+		return nil, err
 	}
 
 	// The Update Center (wave 22): the updates the Docker instances through
@@ -708,7 +733,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (_ *app, e
 	}
 
 	a := &app{handler: h, store: st, vault: v, graph: g, topics: tp, demo: drv, hub: hub, displayHub: displayHub, integrations: mgr, integrationTopics: itp, correlator: corr, actions: eng, nodes: nodeHub,
-		history: rec, historyStore: hst}
+		history: rec, historyStore: hst, demoStacks: demoStacks}
 	bg, stop := context.WithCancel(ctx)
 	a.stop = stop
 	if err := mgr.Start(bg); err != nil {
@@ -762,6 +787,9 @@ func (a *app) close() error {
 	if a.history != nil {
 		// The instances have stopped, so this is the last of their samples.
 		errs = append(errs, a.history.Close(context.Background()), a.historyStore.Close())
+	}
+	if a.demoStacks != nil {
+		errs = append(errs, a.demoStacks.Close())
 	}
 	return errors.Join(append(errs, a.store.Close())...)
 }

@@ -1,0 +1,99 @@
+{
+  "also_managed_by": [],
+  "content": "services:\n  web:\n    image: ghcr.io/karakeep-app/karakeep:0.31.0\n    restart: unless-stopped\n    ports:\n      - \"3000:3000\"\n    volumes:\n      - ./data:/data\n    environment:\n      DATA_DIR: /data\n      NEXTAUTH_URL: https://karakeep.home.example\n      NEXTAUTH_SECRET: ${secret:karakeep_nextauth_secret}\n      MEILI_ADDR: http://meilisearch:7700\n      MEILI_MASTER_KEY: ${secret:karakeep_meili_key}\n      BROWSER_WEB_URL: http://chrome:9222\n  chrome:\n    image: gcr.io/zenika-hub/alpine-chrome:124\n    restart: unless-stopped\n    command: [--no-sandbox, --disable-gpu, --remote-debugging-address=0.0.0.0, --remote-debugging-port=9222]\n  meilisearch:\n    image: getmeili/meilisearch:v1.13.3\n    restart: unless-stopped\n    environment:\n      MEILI_NO_ANALYTICS: \"true\"\n      MEILI_MASTER_KEY: ${secret:karakeep_meili_key}\n    volumes:\n      - meilisearch:/meili_data\nvolumes:\n  meilisearch:\n",
+  "draft": null,
+  "drift": false,
+  "env": {
+    "keys": [],
+    "present": false
+  },
+  "exists": true,
+  "file": "compose.yaml",
+  "head": {
+    "at": "2026-10-03T09:02:00Z",
+    "author": "alex",
+    "commit": "28ea9698feea285d2a73e5d2d73efd204945db2c",
+    "kind": "deploy",
+    "short": "28ea969",
+    "subject": "Deploy karakeep: recreate web · by alex via web"
+  },
+  "history": [
+    {
+      "at": "2026-10-03T09:02:00Z",
+      "author": "alex",
+      "commit": "28ea9698feea285d2a73e5d2d73efd204945db2c",
+      "kind": "deploy",
+      "short": "28ea969",
+      "subject": "Deploy karakeep: recreate web · by alex via web"
+    },
+    {
+      "at": "2026-09-21T21:05:00Z",
+      "author": "alex",
+      "commit": "e8d6f1f4e8c839ec6b9ce4e888afbc32bcad9753",
+      "kind": "deploy",
+      "short": "e8d6f1f",
+      "subject": "Deploy karakeep: recreate web · by alex via web"
+    },
+    {
+      "at": "2026-08-23T19:30:00Z",
+      "author": "sam",
+      "commit": "0514cfaaae992ad7670d89140823110442ae5de2",
+      "kind": "adopt",
+      "short": "0514cfa",
+      "subject": "Adopt karakeep in place · by sam via web"
+    }
+  ],
+  "location": "root",
+  "managed": true,
+  "meta": {},
+  "moved_from": null,
+  "name": "karakeep",
+  "node": "rook",
+  "path": "/opt/stacks/karakeep",
+  "protected": false,
+  "protected_reason": null,
+  "secrets": [
+    {
+      "name": "karakeep_meili_key",
+      "set": true
+    },
+    {
+      "name": "karakeep_nextauth_secret",
+      "set": true
+    }
+  ],
+  "services": [
+    {
+      "container": "karakeep-chrome-1",
+      "health": "none",
+      "image": "gcr.io/zenika-hub/alpine-chrome:124",
+      "name": "chrome",
+      "restarts": 0,
+      "state": "running"
+    },
+    {
+      "container": "karakeep-meilisearch-1",
+      "health": "none",
+      "image": "getmeili/meilisearch:v1.13.3",
+      "name": "meilisearch",
+      "restarts": 0,
+      "state": "running"
+    },
+    {
+      "container": "karakeep-web-1",
+      "health": "none",
+      "image": "ghcr.io/karakeep-app/karakeep:0.31.0",
+      "name": "web",
+      "restarts": 0,
+      "state": "running"
+    }
+  ],
+  "status": "running",
+  "sync": null,
+  "untracked": [
+    "data/"
+  ],
+  "volumes": [
+    "karakeep_meilisearch"
+  ]
+}

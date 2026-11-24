@@ -1,0 +1,28 @@
+{
+  "diff": [
+    {
+      "op": "…",
+      "text": "12 unchanged lines"
+    }
+  ],
+  "messages": [
+    {
+      "message": "This is Cha Dash's own stack. It can be viewed and diffed here, not deployed: Cha Dash changes its own image by self-update (Update Cha Dash) instead.",
+      "severity": "info"
+    }
+  ],
+  "ok": true,
+  "plan": {
+    "changed": false,
+    "downtime_s": 0,
+    "head": "6b58ceb71395d70b67133e763a7865eb4818bd81",
+    "services": [
+      {
+        "action": "unchanged",
+        "image": "ghcr.io/ban-red/chadash:0.5.0",
+        "name": "chadash"
+      }
+    ]
+  },
+  "secrets": []
+}
