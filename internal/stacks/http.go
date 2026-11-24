@@ -34,6 +34,7 @@ const maxBody = 768 << 10
 //	DELETE /api/stacks/{node}/{stack}/draft    discard the draft
 //	POST   /api/stacks/{node}/{stack}/validate {content} → messages, secrets, plan, diff (an unset secret warns)
 //
+//	GET    /api/stacks/syncs                       every stack's sync, with its node's name; never a credential
 //	GET    /api/stacks/{node}/{stack}/sync         the sync, or null
 //	PUT    /api/stacks/{node}/{stack}/sync         follow git, or change how
 //	DELETE /api/stacks/{node}/{stack}/sync         unfollow
@@ -60,6 +61,7 @@ func (s *Service) Register(mux *http.ServeMux, session func(http.Handler) http.H
 	mux.Handle("POST /api/stacks/{node}/{stack}/validate", session(http.HandlerFunc(s.handleValidate)))
 
 	// Git sync and deploy webhooks (sync.go, synchttp.go, hooks.go).
+	mux.Handle("GET /api/stacks/syncs", session(http.HandlerFunc(s.handleListSyncs)))
 	mux.Handle("GET /api/stacks/{node}/{stack}/sync", session(http.HandlerFunc(s.handleGetSync)))
 	mux.Handle("PUT /api/stacks/{node}/{stack}/sync", session(http.HandlerFunc(s.handlePutSync)))
 	mux.Handle("DELETE /api/stacks/{node}/{stack}/sync", session(http.HandlerFunc(s.handleDeleteSync)))

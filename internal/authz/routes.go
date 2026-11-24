@@ -410,6 +410,7 @@ var Routes = []Route{
 	// need a step-up, which the handlers ask for (stacks.Service.stepUp;
 	// internal/server's TestStepUpRoutes checks them). The webhook
 	// itself answers to its hook's signature, never a session.
+	{Pattern: "GET /api/stacks/syncs", Access: Admin},
 	{Pattern: "GET /api/stacks/{node}/{stack}/sync", Access: Admin},
 	{Pattern: "PUT /api/stacks/{node}/{stack}/sync", Access: Admin},
 	{Pattern: "DELETE /api/stacks/{node}/{stack}/sync", Access: Admin},

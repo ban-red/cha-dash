@@ -82,7 +82,7 @@ function done(): void {
 
 // ── which stacks follow the remote and branch in the form ──
 
-const follows = ref<{ follows: Follow[]; complete: boolean }>();
+const follows = ref<Follow[]>();
 const followsState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 let followsRun = 0;
 
@@ -150,7 +150,7 @@ function urlProblem(u: string): string {
 const reach = computed<Follow[] | undefined>(() => {
   if (followsState.value !== 'ready' || !follows.value) return undefined;
   if (urlProblem(url.value.trim()) || !branch.value.trim()) return undefined;
-  return followsOf(follows.value.follows, url.value, branch.value);
+  return followsOf(follows.value, url.value, branch.value);
 });
 const filled = computed(() => !urlProblem(url.value.trim()) && !!branch.value.trim());
 
@@ -354,7 +354,7 @@ onMounted(load);
           <p v-else-if="reach" class="st-note attn skh-nomatch" role="note">
             <Glyph kind="attn" /><span
               >No stack follows {{ branch.trim() }} in this remote yet, so a push would change nothing. Check that the remote and branch match the ones in Follow
-              git, or make it now and follow git later.<template v-if="!follows?.complete"> Some nodes couldn’t be read, so a stack on them may follow it.</template></span
+              git, or make it now and follow git later.</span
             >
           </p>
         </template>

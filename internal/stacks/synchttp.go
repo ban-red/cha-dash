@@ -167,6 +167,46 @@ func (s *Service) handleGetSync(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"sync": v})
 }
 
+// SyncListItem is one follow in GET /api/stacks/syncs: the sync as the
+// per-stack route shows it, with its node's name.
+type SyncListItem struct {
+	SyncView
+	NodeName string `json:"node_name"`
+}
+
+// handleListSyncs answers every stack's sync in one list, by node name then
+// stack, so the webhook form can tell which stacks a hook would reach
+// without a request per stack. The hub keeps the syncs, so an offline node
+// doesn't leave its follows out.
+func (s *Service) handleListSyncs(w http.ResponseWriter, r *http.Request) {
+	all, err := s.syncs(r.Context())
+	if err != nil {
+		s.internal(w, "stacks: list syncs", err)
+		return
+	}
+	names := map[string]string{}
+	if ns, err := s.nodes(r.Context()); err == nil {
+		for _, n := range ns {
+			if n.Name != "" {
+				names[n.ID] = n.Name
+			}
+		}
+	}
+	out := make([]SyncListItem, 0, len(all))
+	for _, y := range all {
+		v, err := s.syncView(r.Context(), y)
+		if err != nil {
+			s.internal(w, "stacks: list syncs", err)
+			return
+		}
+		out = append(out, SyncListItem{SyncView: *v, NodeName: cmp.Or(names[y.Node], y.Node)})
+	}
+	slices.SortFunc(out, func(a, b SyncListItem) int {
+		return cmp.Or(strings.Compare(a.NodeName, b.NodeName), strings.Compare(a.Stack, b.Stack), strings.Compare(a.Node, b.Node))
+	})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"syncs": out})
+}
+
 // syncAuthReq is the auth part of a sync's PUT and check.
 type syncAuthReq struct {
 	Kind     string `json:"kind"`

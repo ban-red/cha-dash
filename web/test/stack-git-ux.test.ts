@@ -114,28 +114,17 @@ function visibleWords(root: Element): string {
   return [root.textContent ?? '', ...names].join(' ');
 }
 
+/** The table the hub's TestNormalizeURL runs too, so the two normalizers can't drift. */
+const REMOTES = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'testdata', 'stacks', 'remote-urls.json'), 'utf8')) as {
+  cases: { url: string; normalized: string }[];
+  different: [string, string][];
+};
+
 describe('normalizeRemote matches the hub’s normalizeURL', () => {
-  it('drops .git, a trailing /, the default port, a user and the case of the scheme and host', () => {
-    for (const u of [
-      'https://git.lab.example/ops/stacks',
-      'https://git.lab.example/ops/stacks.git',
-      'https://git.lab.example/ops/stacks/',
-      'https://git.lab.example/ops/stacks.git/',
-      'HTTPS://Git.Lab.Example:443/ops/stacks',
-      ' https://git.lab.example/ops/stacks.git ',
-    ])
-      expect(normalizeRemote(u), u).toBe('https://git.lab.example/ops/stacks');
-    const cases: Record<string, string> = {
-      'ssh://git.lab.example:22/ops/stacks.git': 'ssh://git.lab.example/ops/stacks',
-      'ssh://git.lab.example:2222/ops/stacks.git': 'ssh://git.lab.example:2222/ops/stacks',
-      'http://git.lab.example:80/x': 'http://git.lab.example/x',
-      'http://git.lab.example:8080/x': 'http://git.lab.example:8080/x',
-      'https://[fd00::5]:443/x.git': 'https://[fd00::5]/x',
-      'https://[fd00::5]:8443/x.git': 'https://[fd00::5]:8443/x',
-      'https://git.lab.example/Ops/Stacks': 'https://git.lab.example/Ops/Stacks',
-    };
-    for (const [i, want] of Object.entries(cases)) expect(normalizeRemote(i), i).toBe(want);
-    expect(normalizeRemote('https://git.lab.example/ops/stacks')).not.toBe(normalizeRemote('https://git.lab.example/ops/other'));
+  it('turns every URL in testdata/stacks/remote-urls.json into what the hub does', () => {
+    expect(REMOTES.cases.length).toBeGreaterThan(10);
+    for (const c of REMOTES.cases) expect(normalizeRemote(c.url), JSON.stringify(c.url)).toBe(c.normalized);
+    for (const [a, b] of REMOTES.different) expect(normalizeRemote(a), `${a} vs ${b}`).not.toBe(normalizeRemote(b));
   });
 
   it('finds the follows on a remote and branch, and joins names in plain words', () => {
@@ -358,29 +347,21 @@ describe('Follow git: its webhook, without typing the remote twice (#24)', () =>
   });
 });
 
-/** Three stacks on jupiter follow the remote; dns follows another branch. */
+/** Three stacks on jupiter follow the remote; dns follows another branch; mail, on saturn (offline), follows another remote. */
 function followRoutes(over: Record<string, Partial<SyncView> | null> = {}) {
   const base: Record<string, Partial<SyncView> | null> = {
     media: { stack: 'media' },
     books: { stack: 'books', owner: { id: 'u2', username: 'sam' } },
     proxy: { stack: 'proxy', mode: 'deploy' },
     dns: { stack: 'dns', branch: 'dev' },
-    plain: null,
     ...over,
   };
-  const routes: Record<string, { status: number; body?: unknown }> = {
-    'GET /api/stacks': {
-      status: 200,
-      body: {
-        nodes: [
-          { node: 'local', name: 'jupiter', online: true, error: null, root: '/opt/stacks', stacks: Object.keys(base).map((name) => ({ name })), detected: [] },
-          { node: 'n_off', name: 'saturn', online: false, error: { code: 'offline', message: 'offline' }, root: '', stacks: [], detected: [] },
-        ],
-      },
-    },
-  };
-  for (const [stack, y] of Object.entries(base)) routes[`GET /api/stacks/local/${stack}/sync`] = { status: 200, body: { sync: y ? synced(y) : null } };
-  return routes;
+  const syncs = Object.values(base)
+    .filter((y): y is Partial<SyncView> => !!y)
+    .map((y) => ({ ...synced(y), node_name: 'jupiter' }))
+    .sort((a, b) => a.stack.localeCompare(b.stack));
+  syncs.push({ ...synced({ id: 'syn_mail', node: 'n_off', stack: 'mail', url: 'https://git.lab.example/ops/mail' }), node_name: 'saturn' });
+  return { 'GET /api/stacks/syncs': { status: 200, body: { syncs } } };
 }
 
 describe('Deploy webhooks: what a new webhook reaches (#30, #58)', () => {
@@ -406,6 +387,9 @@ describe('Deploy webhooks: what a new webhook reaches (#30, #58)', () => {
     await w.find('input[type="url"]').setValue('https://git.lab.example/ops/stacks/');
     await settle();
     expect(w.find('.skh-reach').text()).toBe('A push to main makes books on jupiter, media on jupiter and proxy on jupiter check at once.');
+    // One request for every follow, none per stack.
+    const reads = f.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/api/stacks') && c.path !== '/api/stacks/hooks');
+    expect(reads.map((c) => c.path)).toEqual(['/api/stacks/syncs']);
     expect(w.find('.skh-switch').text()).toBe('');
     await w.find('input[type="checkbox"]').setValue(true);
     await settle();
@@ -449,8 +433,6 @@ describe('Deploy webhooks: what a new webhook reaches (#30, #58)', () => {
     await settle();
     const note = w.find('.skh-nomatch');
     expect(note.text()).toContain('No stack follows main in this remote yet, so a push would change nothing. Check that the remote and branch match the ones in Follow git');
-    // saturn is offline: a stack there may follow it.
-    expect(note.text()).toContain('Some nodes couldn’t be read');
     expect(await axeViolations()).toEqual([]);
     await w.find('form').trigger('submit');
     await settle();

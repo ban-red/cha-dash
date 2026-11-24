@@ -78,6 +78,9 @@ type (
 	syncBody struct {
 		Sync *stacks.SyncView `json:"sync"`
 	}
+	syncList struct {
+		Syncs []stacks.SyncListItem `json:"syncs"`
+	}
 	syncCheck struct {
 		URL    string    `json:"url"`
 		Branch string    `json:"branch"`
@@ -141,6 +144,7 @@ func init() {
 		"PUT /api/stacks/{node}/{stack}":              {Summary: "Save a draft of a stack's compose file.", Body: draftRequest{}, Resp: draftBody{}, Fail: map[int]any{409: draftConflict{}}, Errors: []string{"protected", "synced"}},
 		"DELETE /api/stacks/{node}/{stack}/draft":     {Summary: "Discard a stack's draft."},
 		"POST /api/stacks/{node}/{stack}/validate":    {Summary: "Check a compose file on the node, without saving it.", Body: contentBody{}, Resp: &stacks.Validation{}},
+		"GET /api/stacks/syncs":                       {Summary: "Every stack's git sync, with its node's name.", Resp: syncList{}},
 		"GET /api/stacks/{node}/{stack}/sync":         {Summary: "A stack's git sync, or null.", Resp: syncBody{}},
 		"PUT /api/stacks/{node}/{stack}/sync":         {Summary: "Follow a git branch with a stack, or change how. Some changes need a step-up.", Body: syncRequest{}, Resp: syncBody{}, Errors: []string{"invalid", "step_up_required"}},
 		"DELETE /api/stacks/{node}/{stack}/sync":      {Summary: "Stop following git."},

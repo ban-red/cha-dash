@@ -1,6 +1,9 @@
 package stacks
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -198,37 +201,91 @@ func TestSyncRoutesAudit(t *testing.T) {
 	}
 }
 
-// URLs are compared normalized: the same remote with or without .git, a
-// trailing / or the default port.
-func TestNormalizeURL(t *testing.T) {
-	same := []string{
-		"https://git.lab.example/ops/stacks",
-		"https://git.lab.example/ops/stacks.git",
-		"https://git.lab.example/ops/stacks/",
-		"https://git.lab.example/ops/stacks.git/",
-		"HTTPS://Git.Lab.Example:443/ops/stacks",
-		" https://git.lab.example/ops/stacks.git ",
-	}
-	for _, u := range same {
-		if got := normalizeURL(u); got != "https://git.lab.example/ops/stacks" {
-			t.Errorf("%q → %q", u, got)
+// GET /api/stacks/syncs answers every follow in one list: the per-stack
+// view plus the node's name, sorted by node name then stack, never a
+// credential, and still there while the node is offline.
+func TestListSyncs(t *testing.T) {
+	e := newSyncEnv(t)
+	type list struct {
+		Syncs []struct {
+			SyncView
+			NodeName string `json:"node_name"`
 		}
 	}
-	for in, want := range map[string]string{
-		"ssh://git.lab.example:22/ops/stacks.git":   "ssh://git.lab.example/ops/stacks",
-		"ssh://git.lab.example:2222/ops/stacks.git": "ssh://git.lab.example:2222/ops/stacks",
-		"http://git.lab.example:80/x":               "http://git.lab.example/x",
-		"http://git.lab.example:8080/x":             "http://git.lab.example:8080/x",
-		"https://[fd00::5]:443/x.git":               "https://[fd00::5]/x",
-		"https://[fd00::5]:8443/x.git":              "https://[fd00::5]:8443/x",
-		"https://git.lab.example/Ops/Stacks":        "https://git.lab.example/Ops/Stacks", // paths keep their case
+	w := e.do("GET", "/api/stacks/syncs", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"syncs":[]`) {
+		t.Fatalf("no syncs: %d %s", w.Code, w.Body)
+	}
+	follow := map[string]any{"url": remoteURL, "branch": "main", "mode": "ask",
+		"auth": map[string]any{"kind": "https", "username": "sam", "secret": "FAKE-TOKEN-VALUE"}}
+	if w := e.do("PUT", "/api/stacks/local/media/sync", follow); w.Code != 201 {
+		t.Fatalf("follow: %d %s", w.Code, w.Body)
+	}
+	for _, y := range []*Sync{
+		{Node: "mars", Stack: "books"},
+		{Node: "local", Stack: "apps"},
 	} {
-		if got := normalizeURL(in); got != want {
-			t.Errorf("%q → %q, want %q", in, got, want)
+		y.ID, y.URL, y.Branch, y.Path, y.AuthKind, y.Mode, y.PollSeconds, y.State, y.SecretsAllow =
+			newID("syn_"), remoteURL, "main", y.Stack+"/compose.yaml", stackproto.AuthNone, ModeAsk, 300, StateActive, []string{}
+		if err := e.svc.insertSync(t.Context(), y); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if normalizeURL("https://git.lab.example/ops/stacks") == normalizeURL("https://git.lab.example/ops/other") {
-		t.Error("different repositories matched")
+	e.online = false
+
+	w = e.do("GET", "/api/stacks/syncs", nil)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "FAKE-TOKEN-VALUE") {
+		t.Fatalf("list: %d %s", w.Code, w.Body)
+	}
+	got := decode[list](t, w).Syncs
+	var order []string
+	for _, y := range got {
+		order = append(order, y.NodeName+"/"+y.Stack)
+	}
+	if strings.Join(order, " ") != "jupiter/apps jupiter/media mars/books" {
+		t.Fatalf("order %v", order)
+	}
+	media := got[1]
+	if media.Node != "local" || media.Auth.Kind != "https" || media.Auth.Username != "sam" || !media.Auth.SecretSet || media.Owner == nil || media.Owner.Username != "sam" {
+		t.Fatalf("media %+v", media)
+	}
+	// The same fields as the per-stack route.
+	one := decode[struct{ Sync SyncView }](t, e.do("GET", "/api/stacks/local/media/sync", nil)).Sync
+	if one.ID != media.ID || one.URL != media.URL || one.Path != media.Path || one.Auth != media.Auth || one.Mode != media.Mode || one.State != media.State {
+		t.Fatalf("list %+v, per stack %+v", media.SyncView, one)
+	}
+}
+
+// URLs are compared normalized: the same remote with or without .git, a
+// trailing / or the default port. The table is shared with the web's
+// normalizeRemote (web/test/stack-git-ux.test.ts), so the two can't drift.
+func TestNormalizeURL(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "stacks", "remote-urls.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Cases []struct {
+			URL        string `json:"url"`
+			Normalized string `json:"normalized"`
+		} `json:"cases"`
+		Different [][2]string `json:"different"`
+	}
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	if len(table.Cases) < 10 || len(table.Different) == 0 {
+		t.Fatalf("the table is short: %d cases, %d different", len(table.Cases), len(table.Different))
+	}
+	for _, c := range table.Cases {
+		if got := normalizeURL(c.URL); got != c.Normalized {
+			t.Errorf("%q → %q, want %q", c.URL, got, c.Normalized)
+		}
+	}
+	for _, d := range table.Different {
+		if normalizeURL(d[0]) == normalizeURL(d[1]) {
+			t.Errorf("%q and %q matched", d[0], d[1])
+		}
 	}
 }
 

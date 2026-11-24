@@ -422,13 +422,10 @@ describe('finding 14: deploy on push can leave a stack out', () => {
       state: 'active',
       owner: { id: 'u1', name: 'owner' },
     });
-    const nodes = [{ ...NODES[0]!, stacks: ['media', 'books'].map((name) => ({ ...NODES[0]!.stacks[0]!, name })) }];
     const f = fakeFetch({
       ...engine().routes,
-      'GET /api/stacks': { status: 200, body: { nodes } },
       'GET /api/stacks/hooks': { status: 200, body: { hooks: [] } },
-      'GET /api/stacks/local/media/sync': { status: 200, body: { sync: follow('media') } },
-      'GET /api/stacks/local/books/sync': { status: 200, body: { sync: follow('books') } },
+      'GET /api/stacks/syncs': { status: 200, body: { syncs: [follow('books'), follow('media')].map((y) => ({ ...y, node_name: 'local' })) } },
       'POST /api/stacks/hooks': (b) => ({
         status: 201,
         body: {

@@ -4,6 +4,7 @@
  * feature "Follow git" everywhere; "sync" is only the code's and the API's
  * name for one stack's follow.
  *
+ *   GET    /api/stacks/syncs                        {syncs: (SyncView & {node_name})[]}: every stack's follow, by node name then stack
  *   GET    /api/stacks/{node}/{stack}/sync          {sync: SyncView | null}
  *   PUT    /api/stacks/{node}/{stack}/sync          follow, or change (step-up when mode becomes deploy, the URL changes, taking over,
  *                                                   or, while it deploys on push, a new branch, path, credential or allowed secret)
@@ -18,15 +19,16 @@
  *   POST   /api/stacks/hooks/{id}/rotate            → {hook, secret}: the old secret stops working at once
  *   DELETE /api/stacks/hooks/{id}
  *
- * There is no route that lists every follow, so `listFollows` reads each
- * managed stack's (best effort) to tell which stacks a webhook would reach.
+ * `listFollows` reads every follow in one request, to tell which stacks a
+ * webhook would reach. `normalizeRemote` is the hub's normalizeURL in
+ * TypeScript, since the form compares what is typed as it is typed; both
+ * run the table in testdata/stacks/remote-urls.json, so they can't drift.
  *
  * Credentials are write-only: an omitted secret keeps the saved one. Only the
  * Stacks chunk imports this file.
  */
 import { api } from '../lib/api';
 import type { GlyphKind } from '../ui/marks/Glyph.vue';
-import { listStacks } from './stacks';
 
 export type AuthKind = 'none' | 'https' | 'ssh';
 export type SyncMode = 'ask' | 'deploy';
@@ -237,19 +239,45 @@ export const senderLabel = (id: HookSender) => SENDERS.find((s) => s.id === id)?
 
 const DEFAULT_PORTS: Record<string, string> = { http: '80', https: '443', ssh: '22' };
 
+/** A % that doesn't start an escape, which Go's url.Parse refuses. */
+const BAD_ESCAPE = /%(?![0-9a-f]{2})/i;
+
+/** A path with its %XX escapes decoded as UTF-8, as url.URL.Path holds it. */
+function unescapePath(p: string): string {
+  if (!p.includes('%')) return p;
+  const enc = new TextEncoder();
+  const bytes: number[] = [];
+  for (let i = 0; i < p.length; ) {
+    if (p[i] === '%') {
+      bytes.push(parseInt(p.slice(i + 1, i + 3), 16));
+      i += 3;
+    } else {
+      const ch = String.fromCodePoint(p.codePointAt(i)!);
+      bytes.push(...enc.encode(ch));
+      i += ch.length;
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
 /**
  * A remote as the hub compares it (remoteurl.go normalizeURL): the scheme
- * and host in lower case, no default port, no user, no trailing / or .git.
+ * and host in lower case, no default port, no user, query or fragment, the
+ * path unescaped, no trailing / or .git. What Go's url.Parse would refuse
+ * comes back trimmed and in lower case, as the hub's does.
+ * testdata/stacks/remote-urls.json is the table both must pass.
  */
 export function normalizeRemote(raw: string): string {
   const t = raw.trim();
-  const m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i.exec(t);
-  if (!m || !m[2]) return t.toLowerCase();
-  const scheme = m[1]!.toLowerCase();
-  let hostport = m[2]!.replace(/^.*@/, '');
+  const lower = t.toLowerCase();
+  const m = /^(?:([a-z][a-z0-9+.-]*):)?\/\/([^/?#]*)([^?#]*)(?:\?[^#]*)?(?:#([\s\S]*))?$/i.exec(t);
+  if (!m) return lower;
+  const [, scheme = '', authority = '', rawPath = '', fragment = ''] = m;
+  if (BAD_ESCAPE.test(rawPath) || BAD_ESCAPE.test(fragment)) return lower;
+  let hostport = authority.replace(/^.*@/, '');
   let port = '';
-  const v6 = /^\[([^\]]*)\](?::(\d*))?$/.exec(hostport);
   let host: string;
+  const v6 = /^\[([^\]]*)\](?::(.*))?$/.exec(hostport);
   if (v6) {
     host = `[${v6[1]!.toLowerCase()}]`;
     port = v6[2] ?? '';
@@ -261,44 +289,29 @@ export function normalizeRemote(raw: string): string {
     }
     host = hostport.toLowerCase();
   }
-  if (!host) return t.toLowerCase();
-  if (port && port !== DEFAULT_PORTS[scheme]) host = `${host}:${port}`;
-  let p = m[3] ?? '';
+  if (!/^\d*$/.test(port)) return lower;
+  if (!host) return lower;
+  const s = scheme.toLowerCase();
+  if (port && port !== DEFAULT_PORTS[s]) host = `${host}:${port}`;
+  let p = unescapePath(rawPath);
   for (;;) {
     const q = p.replace(/\/$/, '').replace(/\.git$/, '');
     if (q === p) break;
     p = q;
   }
-  return `${scheme}://${host}${p}`;
+  return `${s}://${host}${p}`;
 }
 
 /** One stack's follow, with its node's name. */
 export type Follow = SyncView & { node_name: string };
 
 /**
- * Every stack's follow the hub could read: it lists the managed stacks and
- * reads each one's. A node that is offline, or a stack that can't be read,
- * just leaves its follow out, and `complete` says so.
+ * Every stack's follow, in one request, by node name then stack. The hub
+ * keeps the follows, so an offline node's are there too.
  */
-export async function listFollows(): Promise<{ follows: Follow[]; complete: boolean }> {
-  const nodes = await listStacks();
-  let complete = nodes.every((n) => n.online);
-  const reads = nodes
-    .filter((n) => n.online)
-    .flatMap((n) =>
-      n.stacks.map(async (st) => {
-        try {
-          const y = await getSync(n.node, st.name);
-          return y ? ({ ...y, node: y.node || n.node, stack: y.stack || st.name, node_name: n.name || n.node } as Follow) : null;
-        } catch {
-          complete = false;
-          return null;
-        }
-      }),
-    );
-  const follows = (await Promise.all(reads)).filter((y): y is Follow => !!y);
-  follows.sort((a, b) => a.node_name.localeCompare(b.node_name) || a.stack.localeCompare(b.stack));
-  return { follows, complete };
+export async function listFollows(): Promise<Follow[]> {
+  const res = await api<{ syncs?: Follow[] }>('/api/stacks/syncs');
+  return (res?.syncs ?? []).map((y) => ({ ...y, node_name: y.node_name || y.node }));
 }
 
 /** The follows on this remote and branch, as a webhook for them would reach. */

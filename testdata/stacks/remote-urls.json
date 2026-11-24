@@ -1,0 +1,183 @@
+{
+  "about": "How a git remote URL is compared: the hub's normalizeURL (internal/stacks/remoteurl.go) and the web's normalizeRemote (web/src/settings/sync.ts) must both turn each url into normalized. TestNormalizeURL and web/test/stack-git-ux.test.ts read this file, so the two can't drift apart. Add a case here, not in either test.",
+  "cases": [
+    {
+      "url": "https://git.lab.example/ops/stacks",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "https://git.lab.example/ops/stacks.git",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "https://git.lab.example/ops/stacks/",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "https://git.lab.example/ops/stacks.git/",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "HTTPS://Git.Lab.Example:443/ops/stacks",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": " https://git.lab.example/ops/stacks.git ",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "https://git.lab.example/ops/stacks.git.git",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "https://git.lab.example/ops/stacks//",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "https://git.lab.example/ops/stacks/.git",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "https://sam@git.lab.example/ops/stacks.git",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "https://sam:FAKE-token@git.lab.example/ops/stacks",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "https://git.lab.example/ops/stacks?ref=main#readme",
+      "normalized": "https://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "ssh://git.lab.example:22/ops/stacks.git",
+      "normalized": "ssh://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "ssh://git.lab.example:2222/ops/stacks.git",
+      "normalized": "ssh://git.lab.example:2222/ops/stacks"
+    },
+    {
+      "url": "ssh://git.lab.example:/ops/stacks",
+      "normalized": "ssh://git.lab.example/ops/stacks"
+    },
+    {
+      "url": "http://git.lab.example:80/x",
+      "normalized": "http://git.lab.example/x"
+    },
+    {
+      "url": "http://git.lab.example:8080/x",
+      "normalized": "http://git.lab.example:8080/x"
+    },
+    {
+      "url": "http://git.lab.example:443/x",
+      "normalized": "http://git.lab.example:443/x"
+    },
+    {
+      "url": "https://git.lab.example:80/x",
+      "normalized": "https://git.lab.example:80/x"
+    },
+    {
+      "url": "https://git.lab.example:0443/x",
+      "normalized": "https://git.lab.example:0443/x"
+    },
+    {
+      "url": "https://[fd00::5]:443/x.git",
+      "normalized": "https://[fd00::5]/x"
+    },
+    {
+      "url": "https://[fd00::5]:8443/x.git",
+      "normalized": "https://[fd00::5]:8443/x"
+    },
+    {
+      "url": "https://[FD00::5]/x",
+      "normalized": "https://[fd00::5]/x"
+    },
+    {
+      "url": "https://10.20.30.40:3000/ops/stacks.git",
+      "normalized": "https://10.20.30.40:3000/ops/stacks"
+    },
+    {
+      "url": "https://git.lab.example/Ops/Stacks",
+      "normalized": "https://git.lab.example/Ops/Stacks"
+    },
+    {
+      "url": "https://git.lab.example",
+      "normalized": "https://git.lab.example"
+    },
+    {
+      "url": "https://git.lab.example/ops/a%20b",
+      "normalized": "https://git.lab.example/ops/a b"
+    },
+    {
+      "url": "https://git.lab.example/ops/a%2Fb.git",
+      "normalized": "https://git.lab.example/ops/a/b"
+    },
+    {
+      "url": "https://git.lab.example/ops/caf%C3%A9",
+      "normalized": "https://git.lab.example/ops/café"
+    },
+    {
+      "url": "https://Git.Lab.Example/Ops/%zz",
+      "normalized": "https://git.lab.example/ops/%zz"
+    },
+    {
+      "url": "https://Git.Lab.Example:abc/Ops",
+      "normalized": "https://git.lab.example:abc/ops"
+    },
+    {
+      "url": "https:///ops/stacks",
+      "normalized": "https:///ops/stacks"
+    },
+    {
+      "url": "https://Git.Lab.Example/Ops#%zz",
+      "normalized": "https://git.lab.example/ops#%zz"
+    },
+    {
+      "url": "https://Git.Lab.Example/Ops?%zz",
+      "normalized": "https://git.lab.example/Ops"
+    },
+    {
+      "url": "//Git.Lab.Example/Ops.git",
+      "normalized": "://git.lab.example/Ops"
+    },
+    {
+      "url": "://Git.Lab.Example/Ops",
+      "normalized": "://git.lab.example/ops"
+    },
+    {
+      "url": "https://Git.Lab.Example/Ops%2",
+      "normalized": "https://git.lab.example/ops%2"
+    },
+    {
+      "url": "Git.Lab.Example/Ops/Stacks",
+      "normalized": "git.lab.example/ops/stacks"
+    },
+    {
+      "url": "",
+      "normalized": ""
+    },
+    {
+      "url": "   ",
+      "normalized": ""
+    }
+  ],
+  "different": [
+    [
+      "https://git.lab.example/ops/stacks",
+      "https://git.lab.example/ops/other"
+    ],
+    [
+      "https://git.lab.example/ops/stacks",
+      "https://git.lab.example/Ops/Stacks"
+    ],
+    [
+      "https://git.lab.example/ops/stacks",
+      "http://git.lab.example/ops/stacks"
+    ],
+    [
+      "https://git.lab.example/ops/stacks",
+      "https://git.lab.example:8443/ops/stacks"
+    ]
+  ]
+}
