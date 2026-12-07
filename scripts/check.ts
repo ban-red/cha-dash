@@ -90,33 +90,36 @@ async function prepare(): Promise<{ dir: string; cleanup: () => Promise<void> }>
 }
 
 /** The steps, slowest first, so the pool starts the long test suites at once. */
-function steps(dir: string): Step[] {
+function steps(dir: string, workerShare: number): { parallel: Step[]; serial: Step[] } {
   const s: Step[] = [];
   const t: Step[] = [];
+  const serial: Step[] = [];
+  const goEnv = { GOMAXPROCS: String(workerShare) };
+  const raceEnv = { GOMAXPROCS: String(Math.max(workerShare, Math.ceil(availableParallelism() / 2))) };
   if (GO) {
     s.push(
       { name: 'gofmt', cmd: ['sh', '-c', "git ls-files -z '*.go' | xargs -0 gofmt -l"], quietOk: true },
-      { name: 'go vet', cmd: ['go', 'vet', './...'] },
-      { name: 'go vet -tags devlogin', cmd: ['go', 'vet', '-tags', 'devlogin', './...'] },
-      { name: 'go vet -tags engine', cmd: ['go', 'vet', '-tags', 'engine', './...'] },
+      { name: 'go vet', cmd: ['go', 'vet', './...'], env: goEnv },
+      { name: 'go vet -tags devlogin', cmd: ['go', 'vet', '-tags', 'devlogin', './...'], env: goEnv },
+      { name: 'go vet -tags engine', cmd: ['go', 'vet', '-tags', 'engine', './...'], env: goEnv },
       // CI runs the suite as 386, which only a Linux amd64 machine can do; vet catches what compiles differently.
-      { name: 'go vet linux/386', cmd: ['go', 'vet', './...'], env: { GOOS: 'linux', GOARCH: '386' } },
-      { name: 'go vet linux/arm/v7', cmd: ['go', 'vet', './...'], env: { GOOS: 'linux', GOARCH: 'arm', GOARM: '7' } },
-      { name: 'go fix', cmd: ['go', 'fix', '-diff', './...'], quietOk: true },
-      { name: 'golangci-lint', cmd: ['go', 'tool', '-modfile=tools/go.mod', 'golangci-lint', 'run'] },
+      { name: 'go vet linux/386', cmd: ['go', 'vet', './...'], env: { ...goEnv, GOOS: 'linux', GOARCH: '386' } },
+      { name: 'go vet linux/arm/v7', cmd: ['go', 'vet', './...'], env: { ...goEnv, GOOS: 'linux', GOARCH: 'arm', GOARM: '7' } },
+      { name: 'go fix', cmd: ['go', 'fix', '-diff', './...'], quietOk: true, env: goEnv },
+      { name: 'golangci-lint', cmd: ['go', 'tool', '-modfile=tools/go.mod', 'golangci-lint', 'run'], env: goEnv },
       { name: 'Dockerfile COPY lines', cmd: ['python3', 'scripts/ci/dockerfile-copies.py'] },
       { name: 'home paths in tests', cmd: ['python3', 'scripts/ci/test-paths.py'] },
     );
-    if (!QUICK) s.push({ name: 'govulncheck', cmd: ['go', 'tool', '-modfile=tools/go.mod', 'govulncheck', './...'] });
+    if (!QUICK) s.push({ name: 'govulncheck', cmd: ['go', 'tool', '-modfile=tools/go.mod', 'govulncheck', './...'], env: goEnv });
     const race = QUICK ? [] : ['-race'];
     t.push(
-      // The budget tests time the code: minutes under the race detector, seconds without it.
-      { name: `go test${QUICK ? '' : ' -race'}`, cmd: ['go', 'test', ...race, ...(QUICK ? [] : ['-skip', '^TestBudget']), './...'] },
-      ...(QUICK ? [] : [{ name: 'go test budgets', cmd: ['go', 'test', '-run', '^TestBudget', './...'] }]),
-      { name: 'go test -tags devlogin', cmd: ['go', 'test', ...race, '-tags', 'devlogin', './internal/auth/', './internal/server/', './cmd/chadash/'] },
+      // The budget tests time the code: run them alone after the pool so CPU contention never skews p95.
+      { name: `go test${QUICK ? '' : ' -race'}`, cmd: ['go', 'test', ...race, ...(QUICK ? [] : ['-skip', '^TestBudget']), './...'], env: raceEnv },
+      { name: 'go test -tags devlogin', cmd: ['go', 'test', ...race, '-tags', 'devlogin', './internal/auth/', './internal/server/', './cmd/chadash/'], env: goEnv },
     );
+    if (!QUICK) serial.push({ name: 'go test budgets', cmd: ['go', 'test', '-run', '^TestBudget', './...'] });
     if (process.platform === 'linux' && process.arch === 'x64') {
-      t.push({ name: 'go test GOARCH=386', cmd: ['go', 'test', '-skip', '^TestBudget', './...'], env: { GOARCH: '386', CGO_ENABLED: '0' } });
+      t.push({ name: 'go test GOARCH=386', cmd: ['go', 'test', '-skip', '^TestBudget', './...'], env: { ...goEnv, GOARCH: '386', CGO_ENABLED: '0' } });
     }
   }
   s.push({ name: 'released changelog sections', cmd: ['python3', 'scripts/ci/changelog-tagged.py'] });
@@ -127,11 +130,11 @@ function steps(dir: string): Step[] {
       { name: 'design tokens', cmd: ['bun', 'run', 'generate', '--check'], cwd: join(dir, 'design/tokens') },
     );
     t.push(
-      { name: 'bun run test', cmd: ['bun', 'run', 'test'] },
+      { name: 'bun run test', cmd: ['bun', 'run', 'test'], env: { VITEST_MAX_WORKERS: String(workerShare) } },
       { name: 'release scripts', cmd: ['bun', 'test', 'scripts/'] },
     );
   }
-  return [...t, ...s];
+  return { parallel: [...t, ...s], serial };
 }
 
 interface Result {
@@ -166,7 +169,14 @@ const started = performance.now();
 const { dir, cleanup } = await prepare();
 let results: Result[] = [];
 try {
-  results = await pool(steps(dir), dir, availableParallelism());
+  // Each step (go test, vitest, golangci-lint) already fans out across cores;
+  // cap outer concurrency so total threads stay near 1x CPU instead of N*N thrashing.
+  const cpus = availableParallelism();
+  const concurrency = Math.max(2, Math.min(4, Math.floor(cpus / 3) || 2));
+  const workerShare = Math.max(2, Math.floor(cpus / concurrency));
+  const { parallel, serial } = steps(dir, workerShare);
+  results = await pool(parallel, dir, concurrency);
+  for (const step of serial) results.push(await exec(step, dir));
 } finally {
   await cleanup();
 }

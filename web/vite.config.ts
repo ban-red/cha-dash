@@ -90,6 +90,10 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, 'test/visual/**'],
     setupFiles: ['test/setup.ts'],
     restoreMocks: true,
+    // Respect VITEST_MAX_WORKERS when check.ts shares cores with Go tests,
+    // and cache module transforms across runs (saves ~30% transform CPU).
+    ...(process.env['VITEST_MAX_WORKERS'] ? { maxWorkers: Number(process.env['VITEST_MAX_WORKERS']) } : {}),
+    fsModuleCache: true,
     // axe and the bigger mounts take seconds when bun run check runs the Go
     // tests alongside; 5 s (the default) failed them on a busy machine.
     testTimeout: 30_000,
