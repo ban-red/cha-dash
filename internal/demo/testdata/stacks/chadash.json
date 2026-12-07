@@ -12,18 +12,18 @@
   "head": {
     "at": "2026-08-19T20:10:00Z",
     "author": "sam",
-    "commit": "6b58ceb71395d70b67133e763a7865eb4818bd81",
+    "commit": "dfb9baa78f61be8feceb7d97ca713f1f4c204d29",
     "kind": "adopt",
-    "short": "6b58ceb",
+    "short": "dfb9baa",
     "subject": "Adopt chadash in place · by sam via web"
   },
   "history": [
     {
       "at": "2026-08-19T20:10:00Z",
       "author": "sam",
-      "commit": "6b58ceb71395d70b67133e763a7865eb4818bd81",
+      "commit": "dfb9baa78f61be8feceb7d97ca713f1f4c204d29",
       "kind": "adopt",
-      "short": "6b58ceb",
+      "short": "dfb9baa",
       "subject": "Adopt chadash in place · by sam via web"
     }
   ],

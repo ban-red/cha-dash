@@ -18,26 +18,26 @@
   "head": {
     "at": "2026-09-19T11:20:00Z",
     "author": "sam",
-    "commit": "c5798086dafc62084eafc1e16cf70d8c699349fa",
+    "commit": "cece5c2289fc90bfb8bb8c220f891e9f3517dff8",
     "kind": "deploy",
-    "short": "c579808",
+    "short": "cece5c2",
     "subject": "Deploy media: create bazarr · by sam via web"
   },
   "history": [
     {
       "at": "2026-09-19T11:20:00Z",
       "author": "sam",
-      "commit": "c5798086dafc62084eafc1e16cf70d8c699349fa",
+      "commit": "cece5c2289fc90bfb8bb8c220f891e9f3517dff8",
       "kind": "deploy",
-      "short": "c579808",
+      "short": "cece5c2",
       "subject": "Deploy media: create bazarr · by sam via web"
     },
     {
       "at": "2026-07-05T21:00:00Z",
       "author": "sam",
-      "commit": "dfaea3a3be4ee52309dac0978a2d82c8d1b2c3f6",
+      "commit": "ce7c7a19a56704da9e41f38e0c6a7c9ecd1f9720",
       "kind": "adopt",
-      "short": "dfaea3a",
+      "short": "ce7c7a1",
       "subject": "Adopt media in place · by sam via web"
     }
   ],

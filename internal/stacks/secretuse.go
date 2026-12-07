@@ -172,6 +172,9 @@ func (s *Service) secretTimes(ctx context.Context) map[string]time.Time {
 			out[strings.TrimPrefix(name, secretPrefix)] = time.UnixMilli(at).UTC()
 		}
 	}
+	if err := rows.Err(); err != nil {
+		s.log.Warn("stacks: iterate secret times", "err", err)
+	}
 	return out
 }
 

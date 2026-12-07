@@ -12,34 +12,34 @@
   "head": {
     "at": "2026-10-03T09:02:00Z",
     "author": "alex",
-    "commit": "28ea9698feea285d2a73e5d2d73efd204945db2c",
+    "commit": "8609400ff8375688d2bcacd3ab785f997dc18f19",
     "kind": "deploy",
-    "short": "28ea969",
+    "short": "8609400",
     "subject": "Deploy karakeep: recreate web · by alex via web"
   },
   "history": [
     {
       "at": "2026-10-03T09:02:00Z",
       "author": "alex",
-      "commit": "28ea9698feea285d2a73e5d2d73efd204945db2c",
+      "commit": "8609400ff8375688d2bcacd3ab785f997dc18f19",
       "kind": "deploy",
-      "short": "28ea969",
+      "short": "8609400",
       "subject": "Deploy karakeep: recreate web · by alex via web"
     },
     {
       "at": "2026-09-21T21:05:00Z",
       "author": "alex",
-      "commit": "e8d6f1f4e8c839ec6b9ce4e888afbc32bcad9753",
+      "commit": "0e591cfa270ab5774419195855f27d1044624730",
       "kind": "deploy",
-      "short": "e8d6f1f",
+      "short": "0e591cf",
       "subject": "Deploy karakeep: recreate web · by alex via web"
     },
     {
       "at": "2026-08-23T19:30:00Z",
       "author": "sam",
-      "commit": "0514cfaaae992ad7670d89140823110442ae5de2",
+      "commit": "e4d732c3b24259218f506b404466468471d2325f",
       "kind": "adopt",
-      "short": "0514cfa",
+      "short": "e4d732c",
       "subject": "Adopt karakeep in place · by sam via web"
     }
   ],

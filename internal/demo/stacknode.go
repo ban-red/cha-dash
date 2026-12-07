@@ -12,7 +12,6 @@ package demo
 
 import (
 	"context"
-	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -381,8 +380,8 @@ func (s *StackNodes) get(n *simNode, r stackproto.GetRequest) (stackproto.Stack,
 // commitAt finds a commit by its hash or a prefix of it. A remove stands
 // for the version before it, the one a restore brings back.
 func (st *simStack) commitAt(at string) *simCommit {
-	for i := len(st.history) - 1; i >= 0; i-- {
-		if strings.HasPrefix(st.history[i].Commit.Commit, at) {
+	for i, v := range slices.Backward(st.history) {
+		if strings.HasPrefix(v.Commit.Commit, at) {
 			for j := i; j >= 0; j-- {
 				if st.history[j].Kind != stackproto.KindRemove {
 					return &st.history[j]
@@ -465,7 +464,7 @@ func (p simPlan) touches() bool {
 // recreate (and pull) what runs another image, or the same image from
 // other text, and remove what the file no longer has. st may be nil.
 func (s *StackNodes) planFor(st *simStack, content string, f composeFile, hold []string, force bool) simPlan {
-	p := simPlan{file: f, Plan: stackproto.Plan{Services: []stackproto.ServicePlan{}, RootEquivalent: rootEquivalent(f)}}
+	p := simPlan{file: f, Services: []stackproto.ServicePlan{}, RootEquivalent: rootEquivalent(f)}
 	var cs []simContainer
 	if st != nil {
 		if h := st.head(); h != nil && !st.removed {
@@ -593,8 +592,8 @@ func (s *StackNodes) commit(st *simStack, kind, subject, content string) simComm
 }
 
 func newCommit(stack, parent, kind, subject, content string, at time.Time) simCommit {
-	sum := sha1.Sum([]byte(strings.Join([]string{stack, parent, kind, subject, content, at.Format(time.RFC3339)}, "\x00")))
-	h := hex.EncodeToString(sum[:])
+	sum := sha256.Sum256([]byte(strings.Join([]string{stack, parent, kind, subject, content, at.Format(time.RFC3339)}, "\x00")))
+	h := hex.EncodeToString(sum[:20])
 	author := ""
 	if _, who, ok := strings.Cut(subject, " · by "); ok {
 		author, _, _ = strings.Cut(who, " via ")

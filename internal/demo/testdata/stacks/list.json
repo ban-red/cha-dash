@@ -29,9 +29,9 @@
           "head": {
             "at": "2026-07-20T17:45:00Z",
             "author": "alex",
-            "commit": "1fe1afbc4a2bf8511e73c5508613267fd4aae70f",
+            "commit": "8cccddb252a9c537eff053a48b23b220ff108e15",
             "kind": "adopt",
-            "short": "1fe1afb",
+            "short": "8cccddb",
             "subject": "Adopt mealie in place · by alex via web"
           },
           "location": "root",
@@ -50,9 +50,9 @@
           "head": {
             "at": "2026-09-19T11:20:00Z",
             "author": "sam",
-            "commit": "c5798086dafc62084eafc1e16cf70d8c699349fa",
+            "commit": "cece5c2289fc90bfb8bb8c220f891e9f3517dff8",
             "kind": "deploy",
-            "short": "c579808",
+            "short": "cece5c2",
             "subject": "Deploy media: create bazarr · by sam via web"
           },
           "location": "root",
@@ -106,9 +106,9 @@
           "head": {
             "at": "2026-08-19T20:10:00Z",
             "author": "sam",
-            "commit": "6b58ceb71395d70b67133e763a7865eb4818bd81",
+            "commit": "dfb9baa78f61be8feceb7d97ca713f1f4c204d29",
             "kind": "adopt",
-            "short": "6b58ceb",
+            "short": "dfb9baa",
             "subject": "Adopt chadash in place · by sam via web"
           },
           "location": "root",
@@ -127,9 +127,9 @@
           "head": {
             "at": "2026-10-03T09:02:00Z",
             "author": "alex",
-            "commit": "28ea9698feea285d2a73e5d2d73efd204945db2c",
+            "commit": "8609400ff8375688d2bcacd3ab785f997dc18f19",
             "kind": "deploy",
-            "short": "28ea969",
+            "short": "8609400",
             "subject": "Deploy karakeep: recreate web · by alex via web"
           },
           "location": "root",
@@ -148,9 +148,9 @@
           "head": {
             "at": "2026-09-03T18:40:00Z",
             "author": "sam",
-            "commit": "6f2709bdc394e073db90fcffac1c426d1ecf8ae6",
+            "commit": "eea9dc4964e30b5429763615e5eecb406320bc34",
             "kind": "adopt",
-            "short": "6f2709b",
+            "short": "eea9dc4",
             "subject": "Adopt linkding in place · by sam via web"
           },
           "location": "root",
@@ -169,9 +169,9 @@
           "head": {
             "at": "2026-08-04T10:15:00Z",
             "author": "sam",
-            "commit": "fddafd07fe59a4dc709d648583b048fe38cdda6f",
+            "commit": "2ac34ff20132cabc393d0ec47b8085de9dc75f14",
             "kind": "adopt",
-            "short": "fddafd0",
+            "short": "2ac34ff",
             "subject": "Adopt paperless in place · by sam via web"
           },
           "location": "root",

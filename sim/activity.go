@@ -355,8 +355,8 @@ func (a activity) torrents(out map[string]map[string]any) {
 	}
 	for j := range min(seed, listSeeding) {
 		up := 0.0
-		if j < activeUp && ul > 0 {
-			up = round1(ul * upW[j])
+		if j < activeUp && j < len(upW) && ul > 0 {
+			up = round1(ul * upW[j]) //nolint:gosec // j is bounded by 0 <= j < len(upW)
 			active = append(active, map[string]any{"name": seedName(j), "state": "seeding", "progress": 100, "dl_mbps": 0.0, "ul_mbps": up,
 				"size_gb": round1(0.3 + a.u("seed|size", int64(j))*7)})
 		}
