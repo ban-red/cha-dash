@@ -65,6 +65,7 @@ export function defaultBoard(g: GraphDoc | undefined, nowMs = Date.now(), opts: 
   if (featured) infra.push(item('host', featured.id));
   if (any || has('app:traefik')) infra.push(item('traefik'));
   if (any || has('app:uptimekuma')) infra.push(item('uptimekuma'));
+  if (opts.intro && (any || kinds.has('router'))) infra.push(item('atlas', undefined, 'hero'));
   if (infra.length) sections.push({ id: 'infra', title: 'Infrastructure', span: 8, items: infra });
 
   const media: ItemInput[] = [];

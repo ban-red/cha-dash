@@ -198,7 +198,9 @@ export interface HostRow {
 }
 
 export function hostRows(g: GraphDoc | undefined, m: MetricsDoc | undefined): HostRow[] {
-  return byKind(g, 'host').map((h) => {
+  return byKind(g, 'host')
+    .filter((h) => attr<string>(h, 'type') !== 'tailscale.device')
+    .map((h) => {
     const guests = incoming(g, h.id, 'runs_on').filter((r) => r.kind === 'vm' || r.kind === 'lxc');
     const role = h.labels?.['chadash.role'];
     const platform = String(attr(h, 'platform') ?? '');

@@ -98,6 +98,15 @@ func isIP(host string) bool {
 	return err == nil
 }
 
+// private24 returns the RFC1918 IPv4 /24 prefix ("10.0.11.0/24") for host.
+func private24(host string) (string, bool) {
+	ip, err := netip.ParseAddr(strings.TrimSpace(host))
+	if err != nil || !ip.Is4() || !ip.IsPrivate() {
+		return "", false
+	}
+	return netip.PrefixFrom(ip, 24).Masked().String(), true
+}
+
 // usableHost is a host other sources can name the same way: a routable IP,
 // or a DNS name that isn't localhost.
 func usableHost(host string) bool {

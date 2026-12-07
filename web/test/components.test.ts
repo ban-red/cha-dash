@@ -259,7 +259,7 @@ describe('a quiet home', () => {
   it('says all quiet and shows empty states, not zeros', () => {
     const { mountIn } = harness(docs(healthy));
     const b = mountIn(Briefing);
-    expect(b.find('h1.sentence').text()).toMatch(/^All quiet · 26 services healthy · backups done \d\d:\d\d · array \d+%/);
+    expect(b.find('h1.sentence').text()).toMatch(/^All quiet · 28 services healthy · backups done \d\d:\d\d · array \d+%/);
     const n = mountIn(NeedsAttention);
     expect(n.find('.attn-sec').exists()).toBe(false);
     const w = mountIn(BoardSurface, { board: board(healthy), breakpoint: 'desktop' });

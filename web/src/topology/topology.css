@@ -1,0 +1,567 @@
+/*
+ * Network Topology: Direction A ("Instrument") token-only styling for the
+ * interactive node canvas, semantic zoom tiers, SVG zone hulls and typed
+ * edges, docked inspector, toolbar, and accessible synchronized list.
+ */
+.topo-view {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  height: calc(100dvh - 150px);
+  min-height: 480px;
+}
+.topo-view.is-expanded {
+  position: fixed;
+  inset: var(--space-3);
+  z-index: 40;
+  height: auto;
+  min-height: 0;
+  padding: var(--space-3);
+  border: var(--hairline) solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.topo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--type-small);
+}
+.topo-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.topo-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.topo-tab:hover {
+  color: var(--text);
+}
+.topo-tab[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line-2);
+}
+.topo-tab:focus-visible,
+.topo-search:focus-visible,
+.topo-select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.topo-count {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+}
+.topo-search {
+  flex: 1 1 160px;
+  min-width: 140px;
+  max-width: 260px;
+  padding: 5px 9px;
+  border: var(--hairline) solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.topo-select {
+  padding: 5px 8px;
+  border: var(--hairline) solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+}
+.topo-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.topo-bar-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.topo-bar-end [aria-pressed='true'] {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--text-3);
+}
+
+.topo-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-height: 0;
+}
+.topo-body.with-list {
+  grid-template-columns: minmax(0, 1fr) 290px;
+}
+.topo-stage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+/* Interactive canvas */
+.topo-canvas {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  height: 100%;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in oklch, var(--text-3) 22%, transparent) 1px, transparent 1.4px) 0 0 / 24px 24px,
+    var(--surface-2);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.topo-canvas.page-scrolls {
+  touch-action: pan-y;
+}
+.topo-canvas:active {
+  cursor: grabbing;
+}
+.topo-world {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+.topo-svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Zone hulls (clusters, subnets, overlays, Docker networks) */
+.topo-zone {
+  fill: color-mix(in oklch, var(--surface) 45%, transparent);
+  stroke: var(--line-2);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+.topo-zone.z-overlay {
+  stroke: color-mix(in oklch, var(--accent) 55%, var(--line-2));
+}
+.topo-zone-label {
+  fill: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+/* Typed edges (shape + dash pattern, never color alone) */
+.topo-edge {
+  fill: none;
+  stroke: color-mix(in oklch, var(--text-3) 58%, transparent);
+  stroke-width: 1.4;
+  transition: opacity var(--motion-move-duration) var(--motion-move-easing);
+}
+.topo-edge.s-uplink {
+  stroke-width: 1.75;
+}
+.topo-edge.s-route {
+  stroke-dasharray: 2 4;
+}
+.topo-edge.s-tunnel {
+  stroke-dasharray: 7 4;
+  stroke: color-mix(in oklch, var(--accent) 65%, var(--text-3));
+}
+.topo-edge.s-storage {
+  stroke-dasharray: 6 3;
+}
+.topo-edge.s-dependency {
+  stroke: color-mix(in oklch, var(--accent) 65%, transparent);
+  stroke-width: 1.5;
+}
+.topo-edge.lit {
+  stroke: var(--text);
+  stroke-width: 2.3;
+  stroke-dasharray: none;
+}
+.topo-edge.blast {
+  stroke: var(--down);
+  stroke-width: 2.2;
+}
+.topo-edge.lit.active {
+  stroke-dasharray: 8 5;
+  animation: topo-flow 1.4s linear infinite;
+}
+@keyframes topo-flow {
+  from {
+    stroke-dashoffset: 26;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topo-edge.lit.active {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
+.topo-edge.dim {
+  opacity: 0.16;
+}
+.topo-edge-pill-bg {
+  fill: var(--surface);
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+.topo-edge-pill-text {
+  fill: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* Instrument node cards */
+.topo-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: var(--hairline) solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-press-duration) var(--motion-press-easing),
+    background-color var(--motion-press-duration) var(--motion-press-easing);
+}
+.topo-node:hover {
+  background: var(--surface-hover);
+}
+.topo-node:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.topo-node.r-wan,
+.topo-node.r-router,
+.topo-node.r-switch,
+.topo-node.r-host {
+  border-width: 2px;
+}
+.topo-node.h-attention {
+  border-color: var(--attention-line);
+  background: var(--attention-bg);
+}
+.topo-node.h-down {
+  border-color: var(--down-line);
+  background: var(--down-bg);
+}
+.topo-node.h-maintenance {
+  border-color: var(--line-2);
+  background: var(--maint-bg);
+}
+.topo-node.fold {
+  border-style: dashed;
+  background: transparent;
+}
+.topo-node.sel {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.topo-node.lit {
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--text) 14%, transparent);
+}
+.topo-node.blast {
+  border-color: var(--down-line);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--down) 20%, transparent);
+}
+/* Dimmed nodes keep WCAG AA text contrast via quiet surfaces, never low opacity. */
+.topo-node.dim {
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.topo-node.dim .g {
+  opacity: 0.55;
+}
+.topo-node.dim .topo-sub,
+.topo-node.dim .topo-chip {
+  color: var(--text-2);
+}
+
+.topo-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.topo-head .g {
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+.topo-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--type-small);
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.topo-kind-tag {
+  flex: none;
+  color: var(--text-3);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.topo-sub {
+  overflow: hidden;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.topo-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow: hidden;
+}
+.topo-chip {
+  flex: 0 1 auto;
+  overflow: hidden;
+  padding: 1px 5px;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.topo-spark {
+  height: 16px;
+  margin-top: 2px;
+}
+
+/* Semantic zoom tiers */
+.topo-canvas.lod-far .topo-sub,
+.topo-canvas.lod-far .topo-chips,
+.topo-canvas.lod-far .topo-spark {
+  display: none;
+}
+.topo-canvas.lod-std .topo-spark,
+.topo-canvas.lod-std .topo-close-only {
+  display: none;
+}
+
+.topo-tools {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.topo-zoom-read {
+  padding: 0 6px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Docked Inspector */
+.topo-inspector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--type-small);
+}
+.topo-insp-main {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.topo-insp-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.topo-insp-head .g {
+  width: 11px;
+  height: 11px;
+}
+.topo-insp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+.topo-meta-pill {
+  padding: 2px 7px;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+}
+.topo-causes {
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+}
+.topo-insp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Synchronized accessible list */
+.topo-list {
+  overflow: auto;
+  min-height: 0;
+  padding: var(--space-2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--type-small);
+}
+.topo-list h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--text-3);
+  font-size: var(--type-caption);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.topo-list h3:first-child {
+  margin-top: 0;
+}
+.topo-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.topo-list ul ul {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: var(--hairline) solid var(--line);
+}
+.topo-item {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  column-gap: 6px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.topo-item:hover,
+.topo-item[aria-current='true'] {
+  background: var(--surface-hover);
+}
+.topo-item[aria-current='true'] {
+  box-shadow: inset 2px 0 0 var(--text);
+  font-weight: var(--weight-medium);
+}
+.topo-item .g {
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+}
+.topo-item .what {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+}
+.topo-item .why {
+  grid-column: 2;
+  color: var(--text-2);
+  font-size: var(--type-caption);
+}
+
+@media (max-width: 820px) {
+  .topo-view {
+    height: calc(100dvh - 115px);
+    min-height: 420px;
+  }
+  .topo-bar {
+    gap: var(--space-1);
+  }
+  .topo-seg {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .topo-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .topo-body.with-list {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(260px, 3fr) minmax(160px, 2fr);
+  }
+  .topo-inspector {
+    padding: var(--space-2);
+  }
+}

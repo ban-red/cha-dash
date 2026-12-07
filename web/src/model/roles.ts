@@ -61,6 +61,8 @@ export interface Permissions {
   role: Role;
   /** The Inbox (and Needs attention): everyone but household. */
   inbox: boolean;
+  /** The Network Topology view (requires unstripped IPs/routes): everyone but household. */
+  topology: boolean;
   /** Settings at all (below admin: your account, preferences, notifications and tokens). */
   settings: boolean;
   /** Integrations, the first-run wizard and anything that opens an integration's settings (a recipe, Reconnect). */
@@ -106,6 +108,7 @@ export function permissions(role: string | undefined): Permissions {
   return {
     role: r,
     inbox: r !== 'household',
+    topology: r !== 'household',
     settings: true,
     integrations: admin,
     editBoards: admin,

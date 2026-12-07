@@ -33,7 +33,8 @@
  *   /settings/security                 the security level, step-up, AI agents (owner; below that, Account)
  *   /settings/signin                   an identity provider, forward-auth, roles from groups (owner)
  *   /settings/account                  your passkeys and linked sign-ins (every role)
- *   /settings/general                  Preferences: the time format on this device (every role)
+ *   /settings/general                  Preferences: time format (every role)
+ *   /settings/general/appearance       Preferences: theme, text size and board spacing (every role)
  *
  * Settings is a layer over the front page, not a separate app, so the board,
  * the realtime socket and the Inbox stay put underneath it.
@@ -80,6 +81,7 @@ const PANES: readonly string[] = ['stacks', 'nodes', 'updates', 'backups', 'impo
 
 export type View =
   | { name: 'front'; board?: string; print?: true }
+  | { name: 'topology' }
   | { name: 'display'; board: string }
   | { name: 'settings'; pane: SettingsPane; id?: string; add?: string };
 
@@ -110,10 +112,11 @@ export function resolve(r: Route): View {
   } catch {
     return { name: 'front' };
   }
+  if (parts[0] === 'topology') return { name: 'topology' };
   if (parts[0] === 'boards' && parts[1]) return { name: 'front', board: parts[1] };
   if (parts[0] === 'print') return parts[1] ? { name: 'front', board: parts[1], print: true } : { name: 'front', print: true };
   if (parts[0] === 'display') return { name: 'display', board: parts[1] ?? '' };
-  if (parts[0] !== 'settings') return { name: 'front' };
+  if (parts[0] !== 'settings') return r.query['atlas'] !== undefined ? { name: 'topology' } : { name: 'front' };
   const pane = (PANES.includes(parts[1] ?? '') ? parts[1] : 'integrations') as SettingsPane;
   if (pane === 'stacks') {
     // A stack is `{node}/{name}`, so its id carries the slash.
@@ -121,6 +124,7 @@ export function resolve(r: Route): View {
     return parts[2] && parts[3] ? { name: 'settings', pane, id: `${parts[2]}/${parts[3]}` } : { name: 'settings', pane };
   }
   if (pane === 'import') return parts[2] ? { name: 'settings', pane, id: parts[2] } : { name: 'settings', pane };
+  if (pane === 'general' && parts[2] === 'appearance') return { name: 'settings', pane, id: parts[2] };
   if (pane !== 'integrations') return { name: 'settings', pane };
   if (parts[2] === 'new') return parts[3] ? { name: 'settings', pane, add: parts[3] } : { name: 'settings', pane, add: '' };
   return parts[2] ? { name: 'settings', pane, id: parts[2] } : { name: 'settings', pane };
@@ -214,26 +218,44 @@ export function inboxLink(r: Route): { incident: string } | null {
   return r.query['inbox'] ? { incident: '' } : null;
 }
 
-/** The resource whose sheet is open: `?r=<id>` on a front-page route, or undefined. */
+/** The resource whose sheet is open: `?r=<id>` on a front-page or topology route, or undefined. */
 export function sheetOf(r: Route): string | undefined {
-  if (resolve(r).name !== 'front') return undefined;
+  const v = resolve(r);
+  if (v.name !== 'front' && v.name !== 'topology') return undefined;
   return r.query['r'] || undefined;
 }
 
-/** The current front-page path with a resource's sheet open, or with none. The Atlas closes: it's modal. */
+/** The current front-page or topology path with a resource's sheet open, or with none. */
 export function sheetPath(r: Route, id: string | undefined): string {
+  if (resolve(r).name === 'topology') {
+    const lens = r.query['lens'] === 'ingress' || r.query['lens'] === 'subnets' ? r.query['lens'] : undefined;
+    const focus = r.query['focus'] || (r.query['atlas'] && r.query['atlas'] !== '1' ? r.query['atlas'] : undefined);
+    return topologyPath(lens, focus, id);
+  }
   return frontPath(r.path, undefined, id);
 }
 
-/** The Atlas lens: open (`''`, or the resource it centres on), or undefined. */
-export function atlasOf(r: Route): string | undefined {
-  if (resolve(r).name !== 'front' || r.query['atlas'] === undefined) return undefined;
-  return r.query['atlas'] === '1' ? '' : r.query['atlas'];
+/** Path for the Topology view, optionally focused on a lens, resource, or open sheet. */
+export function topologyPath(lens?: string, focus?: string, sheet?: string): string {
+  const q = new URLSearchParams();
+  if (lens && lens !== 'lan') q.set('lens', lens);
+  if (focus) q.set('focus', focus);
+  if (sheet) q.set('r', sheet);
+  const qs = q.toString();
+  return qs ? `/topology?${qs}` : '/topology';
 }
 
-/** The current front-page path with the Atlas open (centred on focus) or closed; a sheet closes with it. */
+/** Legacy Atlas query helper: resolves when on Topology (`''` or focused resource), else undefined. */
+export function atlasOf(r: Route): string | undefined {
+  if (resolve(r).name !== 'topology') return undefined;
+  const f = r.query['focus'] ?? r.query['atlas'];
+  return !f || f === '1' ? '' : f;
+}
+
+/** Legacy Atlas path helper: opens `/topology` focused on `focus`, or returns to `/`. */
 export function atlasPath(r: Route, focus: string | undefined): string {
-  return frontPath(r.path, focus === undefined ? undefined : focus || '1', undefined);
+  if (focus === undefined) return r.path === '/topology' ? '/' : frontPath(r.path, undefined, undefined);
+  return topologyPath(undefined, focus || undefined, undefined);
 }
 
 function frontPath(path: string, atlas: string | undefined, sheet: string | undefined): string {

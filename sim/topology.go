@@ -291,15 +291,65 @@ func (b *builder) network() {
 		Links:  []Link{{Title: "OPNsense", URL: "https://opnsense.home.example"}},
 		Caps:   []string{"net.router", "net.wan"}})
 	b.add(&Resource{ID: "net:opnsense/wan", Kind: KindWAN, Name: "WAN", Source: "integration:opnsense", State: StateOnline,
-		Attrs: map[string]any{"interface": "wan"}})
+		Attrs: map[string]any{"interface": "wan", "isp": "Sonic Fiber"}})
 	b.rel("net:opnsense", RelRunsOn, "pve:wren/qemu/100")
 	b.rel("net:opnsense/wan", RelPartOf, "net:opnsense")
+
+	// Managed switches, access points, and rack UPS forming the physical LAN tree.
+	b.add(&Resource{ID: "net:sw-core", Kind: KindSwitch, Name: "Core Switch", Source: "integration:opnsense", State: StateOnline,
+		Attrs: map[string]any{"platform": "unifi", "model": "USW-Pro-24-PoE", "ip": "10.20.30.2", "mac": "74:ac:b9:10:20:02", "version": "7.1.26"},
+		Links: []Link{{Title: "Core Switch", URL: "https://unifi.home.example"}}})
+	b.add(&Resource{ID: "net:sw-office", Kind: KindSwitch, Name: "Office Switch", Source: "integration:opnsense", State: StateOnline,
+		Attrs: map[string]any{"platform": "unifi", "model": "USW-Lite-8-PoE", "ip": "10.20.30.4", "mac": "74:ac:b9:10:20:04", "version": "7.0.50", "upgradable": true},
+		Links: []Link{{Title: "Office Switch", URL: "https://unifi.home.example"}}})
+	b.add(&Resource{ID: "net:ap-living", Kind: KindAccessPoint, Name: "Living Room AP", Source: "integration:opnsense", State: StateOnline,
+		Attrs: map[string]any{"platform": "unifi", "model": "U6-Pro", "ip": "10.20.30.5", "mac": "74:ac:b9:10:20:05", "version": "6.6.77"}})
+	b.add(&Resource{ID: "net:ap-office", Kind: KindAccessPoint, Name: "Office AP", Source: "integration:opnsense", State: StateOnline,
+		Attrs: map[string]any{"platform": "unifi", "model": "U6-Lite", "ip": "10.20.30.6", "mac": "74:ac:b9:10:20:06", "version": "6.6.77"}})
+	b.add(&Resource{ID: "nut:rack", Kind: KindUPS, Name: "Rack UPS", Source: "integration:opnsense", State: StateOnline,
+		Attrs: map[string]any{"model": "APC Smart-UPS 1500", "ip": "10.20.30.7"}})
+	b.rel("net:opnsense", RelProvidesNetworkFor, "net:sw-core")
+	b.rel("net:sw-core", RelProvidesNetworkFor, "net:sw-office")
+	b.rel("net:sw-core", RelProvidesNetworkFor, "net:ap-living")
+	b.rel("net:sw-core", RelProvidesNetworkFor, "nut:rack")
+	b.rel("net:sw-office", RelProvidesNetworkFor, "net:ap-office")
+
+	// Edge ingress tunnel and Tailscale overlay for rich Topology lenses.
+	b.add(&Resource{ID: "app:cloudflaretunnel", Kind: KindApp, Name: "Cloudflare Tunnel", Source: "integration:traefik", State: StateRunning,
+		Attrs: map[string]any{"type": "cloudflaretunnel", "tunnels": 1}})
+	b.add(&Resource{ID: "cf:home-edge", Kind: KindTunnel, Name: "home-edge", Source: "integration:traefik", State: StateOnline,
+		Attrs: map[string]any{"type": "cloudflaretunnel.tunnel", "status": "healthy", "connections": 4, "colos": []string{"DFW", "ORD"}}})
+	b.rel("cf:home-edge", RelPartOf, "app:cloudflaretunnel")
+	b.rel("cf:home-edge", RelRoutesTo, "app:traefik")
+
+	b.add(&Resource{ID: "app:tailscale", Kind: KindApp, Name: "Tailscale", Source: "integration:opnsense", State: StateRunning,
+		Attrs: map[string]any{"type": "tailscale", "devices": 3}})
+	b.rel("app:tailscale", RelRunsOn, "pve:wren/lxc/102")
+	for _, dev := range []struct{ id, name, tsIP string }{
+		{"ts:wren", "wren", "100.64.0.10"},
+		{"ts:magpie", "magpie", "100.64.0.20"},
+		{"ts:laptop", "MacBook Pro", "100.64.0.42"},
+	} {
+		b.add(&Resource{ID: dev.id, Kind: KindHost, Name: dev.name, Source: "integration:opnsense", State: StateOnline,
+			Attrs: map[string]any{"type": "tailscale.device", "tailscale_ip": dev.tsIP}})
+		b.rel(dev.id, RelPartOf, "app:tailscale")
+	}
 
 	src := "integration:opnsense"
 	b.metric(pct("net:opnsense", "cpu.pct", src, [2]float64{5, 40}, 0, 0, wave{base: 15, amp: 7, peak: 21, slow: 3, fast: 1.5}))
 	b.metric(&metricSpec{res: "net:opnsense", key: "mem.mib", unit: "MiB", min: 0, max: 4096, band: [2]float64{200, 520}, dec: 0, source: src,
 		fn: wave{base: 344, amp: 16, peak: 21, slow: 10, fast: 2}.fn()})
+	b.count("net:sw-core", "clients.count", src, 0, 200, [2]float64{10, 40}, wave{base: 14, amp: 2, peak: 20, slow: 0.6}.fn())
+	b.count("net:sw-office", "clients.count", src, 0, 100, [2]float64{2, 20}, wave{base: 5, amp: 2, peak: 15, slow: 0.5}.fn())
+	b.count("net:ap-living", "clients.count", src, 0, 100, [2]float64{6, 30}, func(e *eval, m *metricSpec, t time.Time) float64 {
+		return float64(10 + 3*peopleHome(t))
+	})
+	b.count("net:ap-office", "clients.count", src, 0, 100, [2]float64{2, 20}, wave{base: 6, amp: 3, peak: 14, slow: 0.5}.fn())
+	b.metric(pct("nut:rack", "battery.pct", src, [2]float64{95, 100}, 0, 0, wave{base: 100}))
+	b.metric(pct("nut:rack", "load.pct", src, [2]float64{15, 45}, 80, 95, wave{base: 28, amp: 5, peak: 21, slow: 1.2}))
 	wan := "net:opnsense/wan"
+	b.metric(&metricSpec{res: wan, key: "latency.ms", unit: "ms", min: 1, max: 200, band: [2]float64{5, 25}, warn: 80, crit: 200, dec: 0, source: src,
+		fn: wave{base: 11, amp: 3, peak: 21, slow: 1.5, fast: 0.8}.fn()})
 	b.metric(&metricSpec{res: wan, key: "rx.mbps", unit: "Mb/s", min: 0, max: 1000, band: [2]float64{2, 80}, dec: 1, source: src,
 		fn: func(e *eval, m *metricSpec, t time.Time) float64 {
 			v := 9 + 52*eveningMedia(t) + 12*bump(t, 9, 3) + 5*e.s.rng.smooth(m.hk, t, 15*time.Minute) + 2*e.s.rng.jitter(m.hk, t)
@@ -329,7 +379,14 @@ func (b *builder) pveHost(id, name, src, ip, role, version string, cores int, me
 			"boot_at": b.ago(id, 24*6, 24*60)},
 		Links: []Link{{Title: "Proxmox", URL: pveUI(name)}},
 		Caps:  []string{"host.metrics", "compute.guests", "power"}})
-	b.rel("net:opnsense", RelProvidesNetworkFor, id)
+	uplink := "net:sw-core"
+	switch id {
+	case "pve:wren":
+		uplink = "net:opnsense"
+	case "pve:owl":
+		uplink = "net:sw-office"
+	}
+	b.rel(uplink, RelProvidesNetworkFor, id)
 	return r
 }
 
@@ -539,7 +596,7 @@ func (b *builder) heron() {
 			Attrs:  map[string]any{"ip": fmt.Sprintf("10.20.30.%d", 61+i), "fps": 5, "detect": true, "record": true},
 			Health: Health{Status: HealthOK, Since: b.ago(id, 24*10, 24*40)}})
 		b.rel("app:frigate", RelExposes, id)
-		b.rel("net:opnsense", RelProvidesNetworkFor, id)
+		b.rel("net:sw-core", RelProvidesNetworkFor, id)
 		b.count(id, "detections.24h", "integration:frigate", 0, 500, [2]float64{0, 40}, func(e *eval, m *metricSpec, t time.Time) float64 {
 			return float64(e.s.detectionsIn(c, t.Add(-24*time.Hour), t))
 		})
@@ -640,7 +697,7 @@ func (b *builder) magpie() {
 			"boot_at": b.ago("unraid:magpie", 24*12, 24*50)},
 		Links: []Link{{Title: "Unraid", URL: "https://magpie.home.example/"}},
 		Caps:  []string{"host.metrics", "storage.pools", "storage.disks", "storage.shares", "containers", "power"}})
-	b.rel("net:opnsense", RelProvidesNetworkFor, "unraid:magpie")
+	b.rel("net:sw-core", RelProvidesNetworkFor, "unraid:magpie")
 	b.cpuMem("unraid:magpie", src,
 		wave{base: 16, amp: 9, peak: 21, slow: 2.5, fast: 1.2, extra: func(t time.Time) float64 { return 9 * nightlyBackups(t) }},
 		wave{base: 46, amp: 2.5, peak: 21, slow: 0.8, fast: 0.2}, [2]float64{30, 65})

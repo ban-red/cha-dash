@@ -1,15 +1,14 @@
 <script setup lang="ts">
 /**
- * The Atlas as a Hero tile (8×4, large on a phone): the map with the layers
- * and the zoom it was saved with (Widget settings). Selecting a node opens
- * the Atlas lens centred on it, where its cause path lights up; "Open" opens
- * the lens as it is. Its own chunk, with the lens's map component.
+ * The Topology / Atlas Hero tile (8×4, large on a phone): renders the compact
+ * network topology canvas with the tile's saved options and opens `/topology`
+ * centred on the selected node. Keeps existing `atlas` board widgets working.
  */
 import { computed } from 'vue';
 import type { SizeId } from '@chadash/layout';
-import AtlasCanvas from '../atlas/AtlasCanvas.vue';
+import TopologyCanvas from '../topology/TopologyCanvas.vue';
 import UiButton from '../ui/Button.vue';
-import { buildAtlas, LAYERS, type Layer } from '../model/atlas';
+import { buildTopology } from '../model/topology';
 import { useLive } from '../stores/live';
 import { useUi } from '../stores/ui';
 import Frame from './parts/Frame.vue';
@@ -20,17 +19,30 @@ const live = useLive();
 const ui = useUi();
 const opts = useOptions('atlas');
 
-const layers = computed<Layer[]>(() => LAYERS.map((l) => l.id).filter((id) => opts.value[id] === true));
-const atlas = computed(() => buildAtlas(live.graph.value, { layers: layers.value }));
+const topology = computed(() =>
+  buildTopology(live.graph.value, live.metrics.value, {
+    lens: 'lan',
+    includeStorage: opts.value['storage'] === true || opts.value['backups'] === true,
+  }),
+);
 const zoom = computed<'fit' | number>(() => (opts.value['zoom'] === 'fit' ? 'fit' : Number(opts.value['zoom']) || 'fit'));
-const trouble = computed(() => [...atlas.value.nodes.values()].filter((n) => n.health === 'down' || n.health === 'attention').length);
+const trouble = computed(() => [...topology.value.nodes.values()].filter((n) => n.health === 'down' || n.health === 'attention').length);
 </script>
 
 <template>
-  <Frame :size="size" name="Atlas" mono="AT" :ok-tag="trouble ? '' : 'all fine'" :tag="trouble ? `${trouble} not fine` : undefined" :tag-glyph="trouble ? 'attn' : undefined">
+  <Frame :size="size" name="Topology" mono="TP" :ok-tag="trouble ? '' : 'all fine'" :tag="trouble ? `${trouble} not fine` : undefined" :tag-glyph="trouble ? 'attn' : undefined">
     <div class="atlas-tile">
-      <AtlasCanvas :atlas="atlas" :zoom="zoom" :wheel="false" label="Atlas map: select something to open it in the Atlas" @open="ui.openAtlas($event)" @select="() => {}" @expand="ui.openAtlas()" />
-      <UiButton class="atlas-open" size="sm" @click="ui.openAtlas()">Open</UiButton>
+      <TopologyCanvas
+        :topology="topology"
+        :metrics="live.metrics.value"
+        :zoom="zoom"
+        :wheel="false"
+        label="Network topology map: select a node to open it in Topology"
+        @open="ui.openTopology($event)"
+        @select="() => {}"
+        @expand="ui.openTopology()"
+      />
+      <UiButton v-if="ui.can.value.topology" class="atlas-open" size="sm" @click="ui.openTopology()">Open</UiButton>
     </div>
   </Frame>
 </template>

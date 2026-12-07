@@ -18,12 +18,13 @@ import (
 
 // Relation types the correlator publishes.
 const (
-	SameAs    graph.RelType = "same_as"
-	RunsOn    graph.RelType = "runs_on"
-	RoutesTo  graph.RelType = "routes_to"
-	StoresOn  graph.RelType = "stores_on"
-	DependsOn graph.RelType = "depends_on"
-	Monitors  graph.RelType = "monitors"
+	SameAs             graph.RelType = "same_as"
+	RunsOn             graph.RelType = "runs_on"
+	RoutesTo           graph.RelType = "routes_to"
+	StoresOn           graph.RelType = "stores_on"
+	DependsOn          graph.RelType = "depends_on"
+	Monitors           graph.RelType = "monitors"
+	ProvidesNetworkFor graph.RelType = "provides_network_for"
 )
 
 // Source is the provenance of every relation the correlator publishes. The
@@ -121,6 +122,7 @@ func Correlate(doc graph.Doc, decisions []Decision) Result {
 	w.appsToRoutes()
 	w.appsToContainers()
 	w.byIP()
+	w.subnets()
 	w.routesToAppsViaContainer()
 	w.checks()
 	w.storages()

@@ -706,7 +706,7 @@ func TestSanitized(t *testing.T) {
 	s.Skip(DefaultAllOpen)
 	text := string(EncodeState(s.Snapshot()))
 	for _, ip := range regexp.MustCompile(`\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b`).FindAllString(text, -1) {
-		if !strings.HasPrefix(ip, "10.20.30.") {
+		if !strings.HasPrefix(ip, "10.20.30.") && !strings.HasPrefix(ip, "100.64.0.") {
 			t.Errorf("unsanitized address %s", ip)
 		}
 	}

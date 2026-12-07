@@ -74,8 +74,9 @@ export interface CommandContext {
     addWidget?: () => void;
     openBoard: (id: string) => void;
     reveal: (resourceId: string) => void;
-    /** The Atlas lens, centred on a resource when one's given. */
+    /** The Topology view, centred on a resource when one's given. */
     openAtlas?: (focus?: string) => void;
+    openTopology?: (focus?: string, lens?: 'lan' | 'ingress' | 'subnets') => void;
     openSettings: (pane: SettingsPane, id?: string) => void;
     addIntegration: () => void;
     setTheme: (id: ThemeId) => void;
@@ -207,7 +208,35 @@ export function buildCommands(ctx: CommandContext): Command[] {
       kbd: 'E',
       run: d.toggleEdit,
     },
-    ...(d.openAtlas ? [{ id: 'atlas', group: 'Actions' as const, label: 'Open the Atlas', keywords: 'map graph topology what runs on what depends', run: () => d.openAtlas!() }] : []),
+    ...(d.openTopology || d.openAtlas
+      ? [
+          {
+            id: 'topology',
+            group: 'Actions' as const,
+            label: 'Open Topology',
+            keywords: 'atlas map graph network topology what runs on what depends',
+            run: () => (d.openTopology ? d.openTopology('', 'lan') : d.openAtlas!()),
+          },
+          ...(d.openTopology
+            ? [
+                {
+                  id: 'topology-ingress',
+                  group: 'Actions' as const,
+                  label: 'Topology: Ingress & Traffic',
+                  keywords: 'atlas routes proxy traefik caddy npm tunnel ingress',
+                  run: () => d.openTopology!('', 'ingress'),
+                },
+                {
+                  id: 'topology-subnets',
+                  group: 'Actions' as const,
+                  label: 'Topology: Subnets & Zones',
+                  keywords: 'atlas subnets cidr vlan lan tailscale overlay docker network',
+                  run: () => d.openTopology!('', 'subnets'),
+                },
+              ]
+            : []),
+        ]
+      : []),
   ];
   if (ctx.currentBoard) {
     const board = ctx.currentBoard;

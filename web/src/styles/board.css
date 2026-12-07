@@ -130,9 +130,13 @@ html:has(.brief-tools.stuck) {
     background-color var(--motion-press-duration) var(--motion-press-easing),
     color var(--motion-press-duration) var(--motion-press-easing);
 }
-.pill:hover {
+.pill:hover,
+.pill.is-active {
   background: var(--surface-hover);
   color: var(--text);
+}
+.pill.is-active {
+  border-color: var(--text-3);
 }
 .pill:hover .badge.zero,
 .pill:hover .more {

@@ -29,6 +29,10 @@ const (
 	KindBackupJob    Kind = "backup_job"    // a PVE backup job
 	KindRouter       Kind = "router"        // OPNsense
 	KindWAN          Kind = "wan"           // the internet uplink
+	KindSwitch       Kind = "switch"        // managed network switch
+	KindAccessPoint  Kind = "access_point"  // Wi-Fi access point
+	KindTunnel       Kind = "tunnel"        // Cloudflare edge tunnel
+	KindUPS          Kind = "ups"           // rack UPS
 	KindCamera       Kind = "camera"        // a Frigate camera
 	KindRoute        Kind = "route"         // a Traefik router
 	KindCheck        Kind = "check"         // a built-in uptime check

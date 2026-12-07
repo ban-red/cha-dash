@@ -33,7 +33,7 @@
  */
 import { computed, inject, provide, reactive, type InjectionKey } from 'vue';
 import { ApiError, api } from '../lib/api';
-import { atlasOf, atlasPath, navigate, route, settingsPath, sheetOf, sheetPath, type SettingsPane } from '../lib/router';
+import { atlasOf, atlasPath, navigate, route, settingsPath, sheetOf, sheetPath, topologyPath, type SettingsPane } from '../lib/router';
 import { prefersReducedMotion } from '../lib/motion';
 import { repairTarget } from '../model/integrations';
 import { NODE_REVIEW, UPDATE_REVIEW } from '../model/inbox';
@@ -147,14 +147,21 @@ export function createUi(live: Live, hooks: UiHooks = {}) {
     if (sheet.value) navigate(sheetPath(route.value, undefined), { replace: true });
   }
 
-  /** The Atlas lens: open (`''`, or the resource it centres on), or undefined (the route's `?atlas=`). */
+  /** The Topology view: open (`''`, or the resource it centres on), or undefined. */
   const atlas = computed(() => atlasOf(route.value));
 
-  /** Open the Atlas, centred on a resource when one's given (closing the Inbox, the command bar and a sheet). */
-  function openAtlas(focus = ''): void {
+  /** Open the Network Topology view, optionally focused on a resource and lens. */
+  function openTopology(focus = '', lens?: 'lan' | 'ingress' | 'subnets'): void {
+    if (!can.value.topology) return;
     state.paletteOpen = false;
     state.inboxOpen = false;
-    navigate(atlasPath(route.value, focus));
+    state.editing = false;
+    navigate(topologyPath(lens, focus || undefined));
+  }
+
+  /** Open Topology (legacy alias for Atlas callers). */
+  function openAtlas(focus = ''): void {
+    openTopology(focus);
   }
 
   function closeAtlas(): void {
@@ -386,6 +393,7 @@ export function createUi(live: Live, hooks: UiHooks = {}) {
     openSheet,
     closeSheet,
     atlas,
+    openTopology,
     openAtlas,
     closeAtlas,
     /** The resource's kind has a sheet. */
@@ -449,6 +457,7 @@ export function createUi(live: Live, hooks: UiHooks = {}) {
     Object.assign(ui, {
       openInbox: none,
       openSheet: none,
+      openTopology: none,
       openAtlas: none,
       openSettings: none,
       openPalette: none,
@@ -468,7 +477,7 @@ export function createUi(live: Live, hooks: UiHooks = {}) {
 
 /** A wall display's permissions: read the board, nothing else. */
 function readOnlyPermissions(): Permissions {
-  return { ...permissions('household'), inbox: false, settings: false, panes: [], act: () => false };
+  return { ...permissions('household'), inbox: false, topology: false, settings: false, panes: [], act: () => false };
 }
 
 export type Ui = ReturnType<typeof createUi>;

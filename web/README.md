@@ -74,8 +74,8 @@ src/
   components/         Briefing, NeedsAttention, HubBanner, InboxSheet, ResourceSheet (lazy), IncidentItem, DiscoveryItem, LeadsItem,
                       SuggestionItem, ApprovalItem (lazy), CommandPalette (lazy), ConfirmDialog (hold), TypeConfirmDialog and
                       StepUpDialog (lazy), TaskLogDialog (lazy), NoteDialog (lazy), LogView (lazy; live logs over lib/logstream.ts), BoardMenu (the board switcher: every board, Home marked, Make Home for admins), ClampText, GlyphTip, HoldToConfirm, SettingsMenu, TaskPresence, Toasts, Tile, TileCog, PulseStrip, PeekBanner
-  atlas/              the Atlas (lazy; see "The Atlas"): AtlasLens, AtlasCanvas, AtlasList, atlas.css;
-                      the layout is model/atlas.ts
+  topology/           the Network Topology view (lazy; see "Network Topology"): TopologyView, TopologyCanvas,
+                      TopologyInspector, TopologyList, topology.css; the pure layout & walkers live in model/topology.ts
   widgets/            one component per widget type (see "Widgets"), registry.ts, WidgetHost.vue;
                       subject.ts (the eight states), read.ts, containers.ts (a container's state in words,
                       for the tile and its sheet), checks.ts, guests.ts, serviceStats.ts
@@ -129,6 +129,7 @@ test/                 Vitest: patches, protocol, stores, components, ⌘K, Inbox
 |---|---|
 | `/` | the front page on the first board |
 | `/boards/{id}` | the front page on that board (where an import lands) |
+| `/topology` | the interactive Network Topology view (`?lens=lan\|ingress\|subnets`, `?focus=<id>`, composable with `?r=<id>` for a resource sheet; `/?atlas=` resolves here too; viewer and up) |
 | `/settings/integrations` | instances and their status; `/new` the catalog, `/new/{type}` the add form, `/{id}` the edit form (`?field=` focuses a field, `?reason=auth` the first secret) |
 | `/settings/stacks` | owned stacks per node, projects to adopt, stack secrets (owner, admin); `?secret=<name>` opens that secret's Set field; `/new` a new stack (`?node=<id>` picks its node), `/{node}/{name}` one stack |
 | `/settings/updates` | newer images, rollouts, maintenance windows, and Cha Dash's own update (`#self-update` scrolls to it) |
@@ -146,7 +147,8 @@ test/                 Vitest: patches, protocol, stores, components, ⌘K, Inbox
 | `/settings/security` | the security level, step-up and AI agents (owner); below the owner, an old link opens Account |
 | `/settings/signin` | Sign-in: an identity provider (OIDC), forward-auth from a proxy, roles from groups (owner) |
 | `/settings/account` | Account: your passkeys and linked sign-ins (every role) |
-| `/settings/general` | Preferences: the time format on this device (every role) |
+| `/settings/general` | Preferences → General: the time format in this browser (every role) |
+| `/settings/general/appearance` | Preferences → Appearance: theme, text size and board spacing in this browser (every role) |
 
 Settings is a sheet over the front page, not a separate app: the board, the socket and the Inbox stay live underneath, and Esc goes back. The nav (`model/settingsNav.ts`) lists the panes your role has in six groups (Home, Docker, Activity, Access, This hub, You), one line each, and opens on the first. **Find a setting** above it narrows the list by what each pane holds ("passkey" leaves Account, "oidc" Sign-in); Enter opens the first match. ⌘K has a "Settings: …" command for every pane, from the same map. Rarely changed settings sit folded under **More** at the end of their pane (Integrations: Dozzle's address and installed specs).
 
@@ -210,17 +212,15 @@ One resource over the front page (`components/ResourceSheet.vue`, lazy, mounted 
 - **Timeline**, always: `components/TimelineList.vue` over `GET /api/timeline?resource=<id>` (`model/timeline.ts`), read when the tab opens: the resource's incidents, their causes, the actions that ran on it, its health changes and the maintenance windows on its hosts, newest first by day, each with a glyph and its word. 24 hours or 7 days; **Copy as Markdown** (the hub's sentences, oldest first, escaped) and "Open the timeline" (`/settings/timeline?resource=<id>`). Loading, the entries, nothing in the range, an error with Try again, and notes when history is off or only the newest 1,000 came back.
 - **Tabs** are WAI-ARIA tabs (arrows, Home, End), in the order Overview, Actions, Logs, Metrics, Related, Timeline, History, and start over on Overview for each resource. Esc closes the sheet unless a dialog sits above it. A container that leaves the graph keeps its last-known name and says so. The Demo Home's Docker has no node, so its sheets say it's read-only.
 
-## The Atlas
+## Network Topology
 
-A map of the home, from [09 · v0.3 → The Atlas](../docs/plan/09-v0.3.md#the-atlas): what runs on what, what depends on what, and how traffic gets in. `atlas/AtlasLens.vue` is the full-screen lens and `widgets/AtlasWidget.vue` the Atlas tile; both draw with `atlas/AtlasCanvas.vue` and load on demand.
+A first-class interactive node map of the home network (`/topology`, superseding the modal Atlas lens while keeping `/?atlas=` and `widgets/AtlasWidget.vue` working). `topology/TopologyView.vue` mounts inside `FrontPage.vue` alongside Briefing and the Pulse strip, so `ResourceSheet` (`?r=`), the Inbox, and the safety ladder open cleanly over the live map without closing it. Available to `viewer` and up (`household` stays boards-only because `HouseholdGraph` strips IPs, MACs and upstreams).
 
-- **The route is the state.** `?atlas=1` opens the lens; `?atlas=<resource id>` opens it on that resource (`atlasOf`, `atlasPath` in `lib/router.ts`). `ui.openAtlas(focus)` pushes an entry and closes ⌘K and the Inbox; `ui.closeAtlas()` replaces. The lens is a modal dialog, so a sheet can't sit under it: "Open its sheet" writes the selection into the lens's entry and pushes the sheet in its place (`sheetPath` drops `atlas`), and Back returns to the lens on the same node.
-- **Opened from** ⌘K ("Open the Atlas"), a resource's sheet ("Show on the Atlas", centred on it), and a node on the Atlas tile.
-- **The layout** (`model/atlas.ts`, `buildAtlas`) is our own and pure: a tidy tree on fixed rows (the router, hosts and the network, guests and engines, the second level of engines, containers, apps, routes), each node under what it runs on, a route under what it routes to, a backup job under what it backs up. Only primaries are drawn: an alias's relations move to its primary, and the primary's health is the worst of them. IDs are sorted first, so the same graph gives the same positions whatever order it arrives in. The root trees wrap into bands like lines of text, so a home of many hosts comes out about as wide as a screen; each band closes up its own empty rows. A parent with more than 12 children folds the healthy ones into one dashed node at their row ("71 more containers", "38 more routes"), with what hangs under them; anything that isn't ok never folds. Selecting a fold opens it and moves focus to its parent. It runs on every graph diff from one pass over the relations: about 4 ms for 900 resources.
-- **Layers:** compute, network, storage, backups and dependencies, each its own line style. The lens remembers its layers on the device (`chadash.atlas.layers`); the tile keeps the ones saved in its options.
-- **Health and causes.** A node has its health's colour, the status glyph and the word in its name. Selecting one that isn't ok lights the path of its first cause hint and dims the rest. The `causes` topic leaves paths out, so the lens asks `GET /api/causes?resource=` for the selection's (`lit` maps an alias on it to its primary). The bar under the map says the causes in words, with "Open its sheet" when the kind has one. A dimmed node keeps readable text: quieter colours, not opacity.
-- **Keyboard.** One node is in the Tab order; the arrows move to the nearest node that way (`neighbour`), Enter selects or opens a fold, + and − zoom, 0 fits. Drag pans, the wheel zooms in proportion to its delta (on the tile, only with ⌘ or Ctrl, and a vertical swipe scrolls the page). A health change keeps the view; a new layer or fold refits.
-- **The list** (`atlas/AtlasList.vue`, a `nav` beside the map) holds the same nodes, grouped by their root's layer and nested as the map nests them, each a button with its kind, health and first cause in words. It is how screen readers read the map; the canvas follows its selection. Below 760 px it sits under the map.
+- **Three lenses (`?lens=lan|ingress|subnets`, keys `1`/`2`/`3`):** **LAN & Physical** (WAN, tunnels, router, core DNS, switches, APs, hosts in cluster hulls, cameras, UPS, guests, engines, containers, apps, plus an optional Storage & backups toggle), **Ingress & Traffic** (tunnels, reverse proxies, routes, published ports, containers/apps and dependencies), and **Subnets & Zones** (grouped into IPv4 `/24`, Tailscale `100.64.0.0/10` and Docker network hulls).
+- **Pure deterministic layout (`model/topology.ts`, `buildTopology`):** covers every network kind (`wan`, `tunnel`, `router`, `switch`, `access_point`, `network_device`, `camera`, `ups`, `host`, `vm`, `lxc`, `engine`, `container`, `app`, `route`), follows `provides_network_for` uplinks, pairs matching Tailscale device hostnames onto LAN machines, and folds healthy leaf fleets above 12 while keeping issues and search matches expanded.
+- **Semantic zoom & Instrument cards (`topology/TopologyCanvas.vue`):** three zoom tiers (`far`, `std`, `close`) showing live `Geist Mono` IPs, ports, throughput, latency, client counts, TLS/auth badges, and close-zoom `MiniGraph` sparklines. Background drag pans; `Alt+drag` pins local node offsets in `localStorage` (`chadash.topology.pins`) with **Reset layout**.
+- **Path trace, causes, blast radius & time scrubbing:** hovering or selecting a node traces its end-to-end network path; unhealthy nodes light their hub cause path (`GET /api/causes?resource=`); **Impact** lights the blast radius (`blastRadius`); scrubbing the `PulseStrip` rewinds node health across the last 24 hours.
+- **Inspector & accessible tree:** `topology/TopologyInspector.vue` shows merged IPs, MAC, ports, cause sentences, external UI link, **Open sheet**, and safety-ladder actions; `topology/TopologyList.vue` renders a synchronized `<nav>` tree with 1:1 node parity.
 
 ## The command bar (⌘K)
 

@@ -888,6 +888,88 @@ func (w *world) names() {
 	w.resolve(cs)
 }
 
+// subnets links a unique private-/24 router to LAN resources in the same /24
+// that don't already have an explicit uplink, skipping the host that runs a
+// virtualized router to avoid a runs_on/provides_network_for cycle.
+func (w *world) subnets() {
+	bySubnet := map[string][]graph.RID{}
+	for _, r := range w.primaries("router") {
+		seen := map[string]bool{}
+		for _, m := range w.members(r.ID) {
+			if cidr, ok := private24(str(m, "ip")); ok && !seen[cidr] {
+				seen[cidr] = true
+				bySubnet[cidr] = append(bySubnet[cidr], r.ID)
+			}
+		}
+	}
+	if len(bySubnet) == 0 {
+		return
+	}
+	// Map each router to hosts it runs on (directly or via a guest).
+	routerHosts := map[graph.RID]map[graph.RID]bool{}
+	runsOnTarget := func(id graph.RID) []graph.RID {
+		var out []graph.RID
+		for _, m := range w.members(id) {
+			for _, t := range w.targets(m.ID, RunsOn) {
+				out = append(out, w.canon(t.ID))
+			}
+		}
+		for _, l := range w.links {
+			if l.From == id && l.Type == RunsOn {
+				out = append(out, l.To)
+			}
+		}
+		return out
+	}
+	for _, r := range w.primaries("router") {
+		hosts := map[graph.RID]bool{}
+		queue := runsOnTarget(r.ID)
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			if hosts[cur] {
+				continue
+			}
+			hosts[cur] = true
+			queue = append(queue, runsOnTarget(cur)...)
+		}
+		routerHosts[r.ID] = hosts
+	}
+	hasUplink := func(id graph.RID) bool {
+		for _, m := range w.members(id) {
+			if len(w.sources(m.ID, ProvidesNetworkFor)) > 0 {
+				return true
+			}
+		}
+		return false
+	}
+	var cs []cand
+	for _, kind := range []graph.Kind{"host", "camera", "ups", "switch", "access_point", "network_device"} {
+		for _, target := range w.primaries(kind) {
+			if hasUplink(target.ID) {
+				continue
+			}
+			if slices.ContainsFunc(w.members(target.ID), func(m *graph.Resource) bool { return str(m, "type") == "tailscale.device" }) {
+				continue
+			}
+			for _, m := range w.members(target.ID) {
+				cidr, ok := private24(str(m, "ip"))
+				if !ok || len(bySubnet[cidr]) != 1 {
+					continue
+				}
+				routerID := bySubnet[cidr][0]
+				if routerID == target.ID || routerHosts[routerID][target.ID] {
+					break
+				}
+				cs = append(cs, w.rel(routerID, ProvidesNetworkFor, target.ID, "subnet", Strong, "net:"+string(target.ID), scoreIP,
+					w.name(routerID)+" and "+w.name(target.ID)+" share the "+cidr+" subnet."))
+				break
+			}
+		}
+	}
+	w.resolve(cs)
+}
+
 // confirmedRest publishes confirmations no rule above considered.
 func (w *world) confirmedRest() {
 	keys := make([]pairKey, 0, len(w.dec))

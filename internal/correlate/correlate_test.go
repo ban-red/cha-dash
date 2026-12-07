@@ -564,3 +564,40 @@ func TestCaddyAndNPMRoutes(t *testing.T) {
 	mustLink(t, r, "npm:i_n/route/2", RoutesTo, "radarr:i_r/app", Strong, "url")
 	mustLink(t, r, "radarr:i_r/app", RunsOn, "docker:i_d/container/radarr", Strong, "route")
 }
+
+func TestSubnetProvidesNetwork(t *testing.T) {
+	h := newHome(t).
+		add("opnsense:i_o/router", "router", "OPNsense", "ip", "10.0.11.1").
+		add("unraid:i_u/host", "host", "jupiter", "platform", "unraid", "ip", "10.0.11.120").
+		add("proxmox:i_p/node/wren", "host", "wren", "platform", "pve", "ip", "10.0.11.10").
+		add("proxmox:i_p/qemu/100", "vm", "opnsense", "ip", "10.0.11.1").
+		rel("proxmox:i_p/qemu/100", "runs_on", "proxmox:i_p/node/wren").
+		add("frigate:i_f/camera/front", "camera", "Front Door", "ip", "10.0.11.55").
+		add("nut:i_n/ups/rack", "ups", "Rack UPS", "ip", "10.0.11.20").
+		add("unifi:i_uf/device/sw1", "switch", "Core Switch", "ip", "10.0.11.2").
+		add("unifi:i_uf/device/ap1", "access_point", "Hall AP", "ip", "10.0.11.3").
+		rel("unifi:i_uf/device/sw1", "provides_network_for", "unifi:i_uf/device/ap1").
+		add("proxmox:i_p/node/other", "host", "other", "platform", "pve", "ip", "10.0.99.10").
+		add("tailscale:i_t/device/laptop", "host", "laptop", "type", "tailscale.device", "ip", "10.0.11.99", "tailscale_ip", "100.64.0.5").
+		add("proxmox:i_p/node/pub", "host", "pub", "platform", "pve", "ip", "203.0.113.5")
+
+	r := h.run()
+	mustLink(t, r, "opnsense:i_o/router", ProvidesNetworkFor, "unraid:i_u/host", Strong, "subnet")
+	mustLink(t, r, "opnsense:i_o/router", ProvidesNetworkFor, "frigate:i_f/camera/front", Strong, "subnet")
+	mustLink(t, r, "opnsense:i_o/router", ProvidesNetworkFor, "nut:i_n/ups/rack", Strong, "subnet")
+	mustLink(t, r, "opnsense:i_o/router", ProvidesNetworkFor, "unifi:i_uf/device/sw1", Strong, "subnet")
+	// Already has an explicit UniFi uplink: don't bypass the switch.
+	noLink(t, r, "opnsense:i_o/router", ProvidesNetworkFor, "unifi:i_uf/device/ap1")
+	// Virtualized router runs on wren via qemu/100: avoid a runs_on/provides_network_for cycle.
+	noLink(t, r, "opnsense:i_o/router", ProvidesNetworkFor, "proxmox:i_p/node/wren")
+	// Different /24, Tailscale overlay, and non-private IPs aren't linked.
+	noLink(t, r, "opnsense:i_o/router", ProvidesNetworkFor, "proxmox:i_p/node/other")
+	noLink(t, r, "opnsense:i_o/router", ProvidesNetworkFor, "tailscale:i_t/device/laptop")
+	noLink(t, r, "opnsense:i_o/router", ProvidesNetworkFor, "proxmox:i_p/node/pub")
+
+	// Two routers on the same /24 are ambiguous and publish nothing.
+	h.add("unifi:i_uf/device/gw", "router", "UDM", "ip", "10.0.11.254")
+	r2 := h.run()
+	noLink(t, r2, "opnsense:i_o/router", ProvidesNetworkFor, "unraid:i_u/host")
+	noLink(t, r2, "unifi:i_uf/device/gw", ProvidesNetworkFor, "unraid:i_u/host")
+}
