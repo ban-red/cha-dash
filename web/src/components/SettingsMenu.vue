@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The masthead's settings menu: Theme, Print this board, Add integration (admins), Settings and Sign out. Theme opens the
- * six built-in themes in the same popover, remembered on this device. Each
+ * built-in themes in the same popover, remembered on this device. Each
  * preview renders inside its own `data-theme`, so it shows that theme's real tokens.
  * The dropdown is a UiMenu.
  */
@@ -12,6 +12,7 @@ import { permissions } from '../model/roles';
 import { boardIfAny } from '../stores/board';
 import { useSession } from '../stores/session';
 import UiMenu from '../ui/Menu.vue';
+import ThemePreview from './ThemePreview.vue';
 
 const emit = defineEmits<{ signOut: [] }>();
 const session = useSession();
@@ -102,9 +103,7 @@ function onArrow(e: KeyboardEvent, i: number) {
               @click="pick(t.id)"
               @keydown="onArrow($event, i)"
             >
-              <span class="pv" :data-theme="t.id" :data-surface="t.surface" aria-hidden="true">
-                <i class="p-tile"></i><i class="p-t1"></i><i class="p-t2"></i><i class="p-a"></i><i class="p-d"></i>
-              </span>
+              <ThemePreview :theme="t" />
               <span class="nm">{{ t.name }}<small>{{ t.note }}</small></span>
             </button>
           </div>

@@ -18,6 +18,12 @@ html {
   text-size-adjust: 100%;
   background: var(--bg);
 }
+html[data-text-size='large'] {
+  font-size: 115%;
+}
+html[data-text-size='larger'] {
+  font-size: 130%;
+}
 html,
 body {
   margin: 0;

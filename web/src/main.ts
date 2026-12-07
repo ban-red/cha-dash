@@ -10,11 +10,11 @@ import App from './App.vue';
 import { UiCatalog } from './dev';
 import { registerServiceWorker } from './lib/pwa';
 import { reloadOnStaleChunks } from './lib/stale';
-import { applyTheme, readStoredTheme } from './lib/theme';
+import { loadAppearance } from './lib/theme';
 
 // public/boot.js already set the attributes before first paint; this syncs
 // the reactive state (and theme-color) with them.
-applyTheme(readStoredTheme());
+loadAppearance();
 
 // A tab left open through an update reloads once when its next chunk is gone.
 reloadOnStaleChunks();

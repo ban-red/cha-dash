@@ -40,7 +40,7 @@ export const PANES: Record<SettingsPane, PaneInfo> = {
   backup: { id: 'backup', label: 'Export & restore', note: 'This hub as one Home file, and a file back in.', keywords: 'backup export restore home file yaml secrets move migrate' },
   history: { id: 'history', label: 'Retention', note: 'How much history the hub keeps, and clearing it.', keywords: 'history metrics retention keep days storage history.db clear incidents' },
   account: { id: 'account', label: 'Account', note: 'Your passkeys and linked sign-ins.', keywords: 'passkey webauthn touch id face id windows hello security key linked sign-in identity password' },
-  general: { id: 'general', label: 'Preferences', note: 'How this device shows things.', keywords: 'general time format 12 hour 24 hour clock am pm device theme' },
+  general: { id: 'general', label: 'Preferences', note: 'How this device shows things.', keywords: 'general time format 12 hour 24 hour clock am pm device appearance theme font text size board spacing density compact dark light' },
 };
 
 export const GROUPS: readonly { label: string; ids: readonly SettingsPane[] }[] = [

@@ -115,7 +115,7 @@ Script can use `spring(duration, bounce).state(t, v0)` for interruptible, veloci
 ## Token reference
 
 **Global** (`:root`, theme-independent):
-- type roles on a 1.125 modular scale over a 14 px body: `--type-micro` … `--type-clock`, `--type-wall`, `--type-wall-hero`;
+- type roles in rem on a 1.125 modular scale over a 14 px body at a 16 px root: `--type-micro` … `--type-clock`, `--type-wall`, `--type-wall-hero`;
 - leading, tracking and weights;
 - `--space-*` (4 pt scale);
 - layout: `--gutter`, `--section-gap`, `--tile-pad-*`, `--unit-min/max`, `--board-max`, `--target-min`;

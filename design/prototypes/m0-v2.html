@@ -20,20 +20,20 @@
    Do not edit: change a theme document or src/core.js and run `bun run generate`. */
 
 :root {
-  --type-micro: 10px;
-  --type-caption: 11px;
-  --type-small: 12.5px;
-  --type-body: 14px;
-  --type-callout: 16px;
-  --type-title: 17.5px;
-  --type-title-2: 22.5px;
-  --type-headline: 28.5px;
-  --type-value: 32px;
-  --type-value-lg: 40.5px;
-  --type-display: 51px;
-  --type-clock: 57.5px;
-  --type-wall: 82px;
-  --type-wall-hero: 131px;
+  --type-micro: 0.625rem;
+  --type-caption: 0.6875rem;
+  --type-small: 0.78125rem;
+  --type-body: 0.875rem;
+  --type-callout: 1rem;
+  --type-title: 1.09375rem;
+  --type-title-2: 1.40625rem;
+  --type-headline: 1.78125rem;
+  --type-value: 2rem;
+  --type-value-lg: 2.53125rem;
+  --type-display: 3.1875rem;
+  --type-clock: 3.59375rem;
+  --type-wall: 5.125rem;
+  --type-wall-hero: 8.1875rem;
   --leading-tight: 1.08;
   --leading-snug: 1.24;
   --leading-normal: 1.4;
@@ -2955,9 +2955,10 @@ const px = (px) => `${round(px, 2)}px`;
 function globalTokens() {
   /** @type {Record<string, string>} */
   const t = {};
-  // Type: a 1.125 modular scale on a 14px body, rounded to half pixels. Roles, not sizes.
+  // Type: a 1.125 modular scale on a 14px body at a 16px root, rounded to half pixels.
+  // Use rem so the browser's text size and Appearance preferences scale every role.
   /** @param {number} step */
-  const ts = (step) => px(Math.round(14 * 1.125 ** step * 2) / 2);
+  const ts = (step) => `${Math.round(14 * 1.125 ** step * 2) / 32}rem`;
   Object.assign(t, {
     '--type-micro': ts(-3), '--type-caption': ts(-2), '--type-small': ts(-1), '--type-body': ts(0),
     '--type-callout': ts(1), '--type-title': ts(2), '--type-title-2': ts(4), '--type-headline': ts(6),

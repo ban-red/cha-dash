@@ -583,9 +583,10 @@ const px = (px) => `${round(px, 2)}px`;
 export function globalTokens() {
   /** @type {Record<string, string>} */
   const t = {};
-  // Type: a 1.125 modular scale on a 14px body, rounded to half pixels. Roles, not sizes.
+  // Type: a 1.125 modular scale on a 14px body at a 16px root, rounded to half pixels.
+  // Use rem so the browser's text size and Appearance preferences scale every role.
   /** @param {number} step */
-  const ts = (step) => px(Math.round(14 * 1.125 ** step * 2) / 2);
+  const ts = (step) => `${Math.round(14 * 1.125 ** step * 2) / 32}rem`;
   Object.assign(t, {
     '--type-micro': ts(-3), '--type-caption': ts(-2), '--type-small': ts(-1), '--type-body': ts(0),
     '--type-callout': ts(1), '--type-title': ts(2), '--type-title-2': ts(4), '--type-headline': ts(6),
